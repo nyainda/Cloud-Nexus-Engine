@@ -122,7 +122,7 @@ export function MonthlyRevenueCard({
         {monthlySalesLoading ? (
           <Skeleton className="h-[310px] w-full rounded-xl" />
         ) : monthlySalesError ? (
-          <div className="reports-monthly-error flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-xs" role="alert">
+          <div className="reports-monthly-error flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-xs" role="alert">
             <span className="text-destructive">Monthly sales could not be loaded.</span>
             <Button variant="outline" size="sm" onClick={onRetryMonthlySales}>Try again</Button>
           </div>
@@ -150,7 +150,7 @@ export function MonthlyRevenueCard({
             <>
               {/* Legend row */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
                     <span className="h-2.5 w-2.5 rounded-sm inline-block" style={{ background: metricColor }} />
                     {monthlySalesYear} {monthlyMetric === "revenue" ? "Revenue" : monthlyMetric === "profit" ? "Gross Profit" : "Transactions"}
@@ -167,9 +167,9 @@ export function MonthlyRevenueCard({
                 </span>
               </div>
 
-              <div className="h-[300px] sm:h-[320px] w-full">
+              <div className="h-[260px] sm:h-[320px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={monthlySalesChartData} margin={{ top: 10, right: 8, left: 0, bottom: 0 }} barGap={4}>
+                  <ComposedChart data={monthlySalesChartData} margin={{ top: 10, right: 4, left: 0, bottom: 0 }} barGap={4}>
                     <defs>
                       <linearGradient id="monthlyMainBarGrad" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor={metricColor} stopOpacity={0.95} />
@@ -179,13 +179,13 @@ export function MonthlyRevenueCard({
                     <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 3" />
                     <XAxis
                       dataKey="monthLabel"
-                      interval={0}
-                      tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                      minTickGap={6}
+                      tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <YAxis
-                      width={54}
+                      width={44}
                       tickFormatter={value => {
                         if (monthlyMetric === "salesCount") return value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value);
                         if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
@@ -293,73 +293,73 @@ export function MonthlyRevenueCard({
                   No sales recorded in {monthlySalesYear}.
                 </p>
               ) : (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-                  <div className="rounded-xl border border-primary/25 bg-primary/8 p-3.5">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-primary">Year Revenue</span>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 pt-1">
+                  <div className="min-w-0 rounded-xl border border-primary/25 bg-primary/8 p-3 sm:p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-primary leading-tight">Year Revenue</span>
                       {revDelta !== null && (
                         <span className={cn(
-                          "text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums",
+                          "text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums shrink-0",
                           revDelta >= 0 ? "bg-emerald-500/15 text-emerald-500" : "bg-destructive/15 text-destructive"
                         )}>
                           {revDelta >= 0 ? "+" : ""}{revDelta.toFixed(1)}%
                         </span>
                       )}
                     </div>
-                    <p className="font-display text-lg sm:text-xl font-bold tabular-nums text-foreground mt-1">
+                    <p className="font-display text-[15px] sm:text-xl font-bold tabular-nums text-foreground mt-1">
                       {formatKES(monthlySales.totalRevenue)}
                     </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums truncate">
+                    <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums leading-snug line-clamp-2 sm:truncate">
                       {prevMonthlySales ? `vs ${prevMonthlySalesYear}: ${formatKES(prevMonthlySales.totalRevenue)}` : `${monthlySalesYear} cumulative`}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-border/75 bg-muted/25 p-3.5">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Gross Profit</span>
+                  <div className="min-w-0 rounded-xl border border-border/75 bg-muted/25 p-3 sm:p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground leading-tight">Gross Profit</span>
                       {profitDelta !== null && (
                         <span className={cn(
-                          "text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums",
+                          "text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums shrink-0",
                           profitDelta >= 0 ? "bg-emerald-500/15 text-emerald-500" : "bg-destructive/15 text-destructive"
                         )}>
                           {profitDelta >= 0 ? "+" : ""}{profitDelta.toFixed(1)}%
                         </span>
                       )}
                     </div>
-                    <p className="font-display text-lg sm:text-xl font-bold tabular-nums text-emerald-500 mt-1">
+                    <p className="font-display text-[15px] sm:text-xl font-bold tabular-nums text-emerald-500 mt-1">
                       {formatKES(monthlySales.totalProfit)}
                     </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums truncate">
+                    <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums leading-snug line-clamp-2 sm:truncate">
                       {yearMargin.toFixed(1)}% margin{prevMonthlySales ? ` · prev ${formatKES(prevMonthlySales.totalProfit)}` : ""}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-border/75 bg-muted/25 p-3.5">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Transactions</span>
+                  <div className="min-w-0 rounded-xl border border-border/75 bg-muted/25 p-3 sm:p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground leading-tight">Transactions</span>
                       {txDelta !== null && (
                         <span className={cn(
-                          "text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums",
+                          "text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums shrink-0",
                           txDelta >= 0 ? "bg-emerald-500/15 text-emerald-500" : "bg-destructive/15 text-destructive"
                         )}>
                           {txDelta >= 0 ? "+" : ""}{txDelta.toFixed(1)}%
                         </span>
                       )}
                     </div>
-                    <p className="font-display text-lg sm:text-xl font-bold tabular-nums text-foreground mt-1">
+                    <p className="font-display text-[15px] sm:text-xl font-bold tabular-nums text-foreground mt-1">
                       {monthlySales.totalSalesCount.toLocaleString()}
                     </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums truncate">
+                    <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums leading-snug line-clamp-2 sm:truncate">
                       {prevMonthlySales ? `vs ${prevMonthlySalesYear}: ${prevMonthlySales.totalSalesCount.toLocaleString()} orders` : "Completed sales"}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-border/75 bg-muted/25 p-3.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Peak & Average</span>
-                    <p className="font-display text-lg sm:text-xl font-bold tabular-nums text-foreground mt-1 truncate">
+                  <div className="min-w-0 rounded-xl border border-border/75 bg-muted/25 p-3 sm:p-3.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground leading-tight block">Peak & Average</span>
+                    <p className="font-display text-[15px] sm:text-xl font-bold tabular-nums text-foreground mt-1 leading-snug break-words">
                       {bestMonth ? `${bestMonth.monthLabel} · ${bestMonth[currKey] && monthlyMetric !== "salesCount" ? formatKES(bestMonth[currKey]) : `${bestMonth.salesCount}`}` : "—"}
                     </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums truncate">
+                    <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums leading-snug line-clamp-2 sm:truncate">
                       Avg {activeMonths.length > 0 ? formatKES(monthlySales.totalRevenue / activeMonths.length) : "—"}/active mo
                     </p>
                   </div>

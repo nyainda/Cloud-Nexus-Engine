@@ -403,7 +403,7 @@ export default function Reports() {
   }, [hourlyData]);
 
   return (
-    <div className="reports-page flex flex-col min-h-full bg-background">
+    <div className="reports-page flex flex-col min-h-full bg-background overflow-x-hidden">
       {/* Cash-Up Modal */}
       {showCashUp && (
         <CashUpModal
@@ -488,7 +488,7 @@ export default function Reports() {
             </button>
           </div>
 
-          <span className="text-xs text-muted-foreground font-medium tabular-nums">
+          <span className="text-xs text-muted-foreground font-medium tabular-nums max-w-full">
             Showing:{" "}
             <strong className="text-foreground">
               {dateRange.from === dateRange.to
@@ -499,18 +499,18 @@ export default function Reports() {
         </div>
 
         {useCustom && (
-          <div className="flex items-center gap-2 max-w-[1520px] mx-auto w-full sm:max-w-md">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 max-w-[1520px] mx-auto w-full sm:max-w-md">
             <input
               type="date"
-              className="h-9 px-3 text-sm rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring flex-1"
+              className="h-9 w-full min-w-0 px-3 text-sm rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring flex-1"
               value={customFrom}
               onChange={e => setCustomFrom(e.target.value)}
               max={today}
             />
-            <span className="text-sm text-muted-foreground shrink-0">→</span>
+            <span className="hidden sm:inline text-sm text-muted-foreground shrink-0">→</span>
             <input
               type="date"
-              className="h-9 px-3 text-sm rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring flex-1"
+              className="h-9 w-full min-w-0 px-3 text-sm rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring flex-1"
               value={customTo}
               onChange={e => setCustomTo(e.target.value)}
               max={today}
@@ -596,7 +596,7 @@ export default function Reports() {
                 ) : (
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={reportRange.dailyBreakdown} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                      <ComposedChart data={reportRange.dailyBreakdown} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
                         <defs>
                           <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.25} />
@@ -617,6 +617,7 @@ export default function Reports() {
                         />
                         <YAxis
                           yAxisId="left"
+                          width={42}
                           tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)}
                           tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
                           axisLine={false} tickLine={false}
@@ -651,20 +652,20 @@ export default function Reports() {
                   const total = (reportRange.dailyBreakdown as any[]).reduce((s: number, d: any) => s + d.salesCount, 0);
                   const activeDays = (reportRange.dailyBreakdown as any[]).filter((d: any) => d.salesCount > 0).length;
                   return (
-                    <div className="grid grid-cols-3 gap-2.5 px-2 mt-3">
-                      <div className="rounded-xl border border-primary/25 bg-primary/8 px-3 py-2">
-                        <p className="text-[10px] text-primary font-bold uppercase tracking-wider">Best Day</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5 sm:px-2 mt-3">
+                      <div className="min-w-0 rounded-xl border border-primary/25 bg-primary/8 px-3 py-2">
+                        <p className="text-[10px] text-primary font-bold uppercase tracking-wider truncate">Best Day</p>
                         <p className="text-xs sm:text-sm font-bold text-foreground mt-0.5 truncate">
                           {(() => { try { return format(new Date(best.date + "T00:00:00"), "EEE, d MMM"); } catch { return best.date; } })()}
                         </p>
                       </div>
-                      <div className="rounded-xl border border-border/70 bg-muted/35 px-3 py-2">
-                        <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">Total Sales</p>
-                        <p className="text-xs sm:text-sm font-bold tabular-nums mt-0.5">{total} orders</p>
+                      <div className="min-w-0 rounded-xl border border-border/70 bg-muted/35 px-3 py-2">
+                        <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider truncate">Total Sales</p>
+                        <p className="text-xs sm:text-sm font-bold tabular-nums mt-0.5 truncate">{total} orders</p>
                       </div>
-                      <div className="rounded-xl border border-border/70 bg-muted/35 px-3 py-2">
-                        <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">Avg / Active Day</p>
-                        <p className="text-xs sm:text-sm font-bold font-mono tabular-nums mt-0.5">
+                      <div className="col-span-2 sm:col-span-1 min-w-0 rounded-xl border border-border/70 bg-muted/35 px-3 py-2">
+                        <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider truncate">Avg / Active Day</p>
+                        <p className="text-xs sm:text-sm font-bold font-mono tabular-nums mt-0.5 truncate">
                           {activeDays > 0 ? formatKES(Math.round(revenue / activeDays)) : "—"}
                         </p>
                       </div>
@@ -678,13 +679,13 @@ export default function Reports() {
             {isToday && (
               <Card className="reports-hourly rounded-2xl border-border/80 bg-card/95 shadow-none">
                 <CardHeader className="pb-2 pt-4 px-4 sm:px-5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <CardTitle className="font-display text-sm sm:text-base font-bold tracking-normal flex items-center gap-2">
                       <Clock className="h-4 w-4 text-sky-500" />
                       Hourly Activity
                     </CardTitle>
                     {peakHour && peakHour.salesCount > 0 && (
-                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-primary/12 text-primary border border-primary/25">
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-primary/12 text-primary border border-primary/25 shrink-0">
                         Peak: {peakHour.hour < 12 ? `${peakHour.hour}am` : peakHour.hour === 12 ? "12pm" : `${peakHour.hour - 12}pm`}
                       </span>
                     )}
@@ -703,10 +704,10 @@ export default function Reports() {
                   ) : (
                     <div className="h-36">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={hourlyChartData} margin={{ top: 6, right: 8, left: -24, bottom: 0 }} barSize={14}>
+                        <BarChart data={hourlyChartData} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barSize={14}>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                           <XAxis dataKey="label" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
-                          <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} allowDecimals={false} />
+                          <YAxis width={32} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} allowDecimals={false} />
                           <Tooltip
                             formatter={(v: number) => [v, "Sales"]}
                             contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "10px", fontSize: "11px", color: "hsl(var(--card-foreground))" }}
@@ -738,12 +739,12 @@ export default function Reports() {
                   <Wallet className="h-3.5 w-3.5 text-muted-foreground" />
                 </div>
                 <div className="grid grid-cols-2 divide-x divide-border/70">
-                  <div className="px-4 py-3.5 text-center">
+                  <div className="min-w-0 px-3 sm:px-4 py-3.5 text-center">
                     <div className="flex items-center justify-center gap-1.5 mb-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Cash</p>
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground truncate">Cash</p>
                     </div>
-                    <p className="font-display text-lg font-bold tabular-nums text-foreground">
+                    <p className="font-display text-base sm:text-lg font-bold tabular-nums text-foreground truncate">
                       {statsLoading ? "—" : formatKES(cashOnlySales)}
                     </p>
                     {(cashOnlySales + bankSales) > 0 && (
@@ -752,12 +753,12 @@ export default function Reports() {
                       </p>
                     )}
                   </div>
-                  <div className="px-4 py-3.5 text-center">
+                  <div className="min-w-0 px-3 sm:px-4 py-3.5 text-center">
                     <div className="flex items-center justify-center gap-1.5 mb-1">
-                      <span className="w-2 h-2 rounded-full bg-sky-500" />
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">M-Pesa / Bank</p>
+                      <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" />
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground truncate">M-Pesa / Bank</p>
                     </div>
-                    <p className="font-display text-lg font-bold tabular-nums text-foreground">
+                    <p className="font-display text-base sm:text-lg font-bold tabular-nums text-foreground truncate">
                       {statsLoading ? "—" : formatKES(bankSales)}
                     </p>
                     {(cashOnlySales + bankSales) > 0 && (
@@ -790,7 +791,7 @@ export default function Reports() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 pb-4">
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-2">
                     {[
                       {
                         label: "Revenue",
@@ -818,7 +819,7 @@ export default function Reports() {
                       const pct = prev > 0 ? (diff / prev) * 100 : current > 0 ? 100 : 0;
                       const up = diff >= 0;
                       return (
-                        <div key={label} className="bg-muted/35 border border-border/60 rounded-xl p-2.5 text-center">
+                        <div key={label} className={cn("min-w-0 bg-muted/35 border border-border/60 rounded-xl p-2.5 text-center", label === "Sales" && "col-span-2 md:col-span-1 lg:col-span-2 2xl:col-span-1")}>
                           <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground mb-1">{label}</p>
                           <p className={cn("text-xs sm:text-sm font-bold font-mono tabular-nums truncate", accent)}>{fmt(current)}</p>
                           <div className={cn(
@@ -867,7 +868,7 @@ export default function Reports() {
             {/* Outstanding debts */}
             {dashboard?.pendingDebtsTotal != null && dashboard.pendingDebtsTotal > 0 && (
               <Card className="reports-debt rounded-2xl shadow-none border-destructive/35 bg-destructive/5">
-                <CardContent className="p-4 flex items-center justify-between gap-3">
+                <CardContent className="p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-xl bg-destructive/12 border border-destructive/25 flex items-center justify-center shrink-0">
                       <TrendingDown className="h-4 w-4 text-destructive" />
@@ -886,27 +887,27 @@ export default function Reports() {
 
             {/* Inventory health */}
             <div className="reports-stock-alerts grid grid-cols-2 gap-3">
-              <Card className="rounded-2xl shadow-none border-destructive/35 bg-card/95">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-[10px] uppercase tracking-wider font-bold text-destructive">Out of Stock</p>
-                    <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
+              <Card className="min-w-0 rounded-2xl shadow-none border-destructive/35 bg-card/95">
+                <CardContent className="p-3.5 sm:p-4">
+                  <div className="flex items-center justify-between gap-1 mb-2">
+                    <p className="text-[10px] uppercase tracking-wider font-bold text-destructive truncate">Out of Stock</p>
+                    <AlertTriangle className="h-3.5 w-3.5 text-destructive shrink-0" />
                   </div>
                   {dashLoading
                     ? <Skeleton className="h-8 w-12 mt-1" />
-                    : <p className="font-display text-3xl font-bold text-destructive tabular-nums">{dashboard?.outOfStockCount ?? 0}</p>}
+                    : <p className="font-display text-2xl sm:text-3xl font-bold text-destructive tabular-nums">{dashboard?.outOfStockCount ?? 0}</p>}
                   <p className="text-xs text-muted-foreground mt-1">need restocking</p>
                 </CardContent>
               </Card>
-              <Card className="rounded-2xl shadow-none border-amber-500/35 bg-card/95">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-[10px] uppercase tracking-wider font-bold text-amber-600 dark:text-amber-400">Low Stock</p>
-                    <Package className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              <Card className="min-w-0 rounded-2xl shadow-none border-amber-500/35 bg-card/95">
+                <CardContent className="p-3.5 sm:p-4">
+                  <div className="flex items-center justify-between gap-1 mb-2">
+                    <p className="text-[10px] uppercase tracking-wider font-bold text-amber-600 dark:text-amber-400 truncate">Low Stock</p>
+                    <Package className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                   </div>
                   {dashLoading
                     ? <Skeleton className="h-8 w-12 mt-1" />
-                    : <p className="font-display text-3xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">{dashboard?.lowStockCount ?? 0}</p>}
+                    : <p className="font-display text-2xl sm:text-3xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">{dashboard?.lowStockCount ?? 0}</p>}
                   <p className="text-xs text-muted-foreground mt-1">below threshold</p>
                 </CardContent>
               </Card>
@@ -1019,16 +1020,16 @@ export default function Reports() {
         {showInventoryDetails && (
           <Card className="reports-stock-value rounded-2xl border-border/80 bg-card/95 shadow-none">
             <CardContent className="p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl border border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
                     <Database className="h-4.5 w-4.5" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Stock Value at Cost</p>
                     {!productsData
                       ? <Skeleton className="h-8 w-32 mt-1" />
-                      : <p className="font-display text-2xl font-bold tabular-nums">{formatKES(inventoryValue)}</p>}
+                      : <p className="font-display text-xl sm:text-2xl font-bold tabular-nums truncate">{formatKES(inventoryValue)}</p>}
                     <p className="text-xs text-muted-foreground mt-0.5">{activeProductCount} active products with stock on hand</p>
                   </div>
                 </div>
@@ -1059,10 +1060,10 @@ export default function Reports() {
         {showInventoryDetails && lowMarginProducts.length > 0 && (
           <Card className="reports-low-margin rounded-2xl border-border/80 bg-card/95 shadow-none">
             <CardHeader className="pb-2.5 pt-4 px-4 sm:px-5 border-b border-border/60">
-              <CardTitle className="font-display text-sm sm:text-base font-bold tracking-normal flex items-center gap-2">
-                <Flame className="h-4 w-4 text-orange-500" />
-                Low Margin Alert
-                <span className="text-xs font-normal text-muted-foreground ml-1">Bottom 10 by profit margin</span>
+              <CardTitle className="font-display text-sm sm:text-base font-bold tracking-normal flex flex-wrap items-center gap-2">
+                <Flame className="h-4 w-4 text-orange-500 shrink-0" />
+                <span>Low Margin Alert</span>
+                <span className="text-xs font-normal text-muted-foreground">Bottom 10 by profit margin</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0">
@@ -1115,10 +1116,10 @@ export default function Reports() {
         {isToday && voidedSales && voidedSales.length > 0 && (
           <Card className="reports-void rounded-2xl shadow-none border-destructive/25 bg-card/95">
             <CardHeader className="pb-2.5 pt-4 px-4 sm:px-5 border-b border-border/60">
-              <CardTitle className="font-display text-sm sm:text-base font-bold tracking-normal flex items-center gap-2">
-                <Ban className="h-4 w-4 text-destructive" />
-                Voided Sales Today
-                <span className="text-xs font-normal text-muted-foreground ml-1">{voidedSales.length} reversal{voidedSales.length !== 1 ? "s" : ""}</span>
+              <CardTitle className="font-display text-sm sm:text-base font-bold tracking-normal flex flex-wrap items-center gap-2">
+                <Ban className="h-4 w-4 text-destructive shrink-0" />
+                <span>Voided Sales Today</span>
+                <span className="text-xs font-normal text-muted-foreground">{voidedSales.length} reversal{voidedSales.length !== 1 ? "s" : ""}</span>
                 <span className="ml-auto text-xs font-bold text-destructive font-mono tabular-nums">
                   -{formatKES(voidedSales.reduce((s: number, v: any) => s + (v.totalAmount ?? 0), 0))}
                 </span>

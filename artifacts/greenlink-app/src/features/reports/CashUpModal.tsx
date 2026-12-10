@@ -105,16 +105,16 @@ export function CashUpModal({
         {/* Scrollable content */}
         <div className="overflow-y-auto flex-1">
           {/* Big Cash in Till */}
-          <div className="bg-primary/8 border-b border-primary/20 px-5 py-5 text-center">
+          <div className="bg-primary/8 border-b border-primary/20 px-4 sm:px-5 py-4 sm:py-5 text-center">
             <div className="flex items-center justify-center gap-1.5 mb-1">
               <Wallet className="h-4 w-4 text-primary" />
               <p className="text-[11px] font-bold uppercase tracking-widest text-primary">Cash in Till</p>
             </div>
-            <p className="font-display text-4xl font-bold tabular-nums text-foreground">{formatKES(netCashInTill)}</p>
+            <p className="font-display text-3xl sm:text-4xl font-bold tabular-nums text-foreground truncate">{formatKES(netCashInTill)}</p>
             <p className="text-xs text-muted-foreground mt-1">Cash sales + debt payments received today</p>
           </div>
 
-          <div className="px-5 py-4 space-y-4">
+          <div className="px-4 sm:px-5 py-4 space-y-4">
             {/* Cash breakdown */}
             <div>
               <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">Cash Breakdown</p>
@@ -175,21 +175,21 @@ export function CashUpModal({
                 <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">Alerts</p>
                 <div className="space-y-2">
                   {pendingDebts > 0 && (
-                    <div className="flex items-center justify-between bg-destructive/5 border border-destructive/20 rounded-xl px-3 py-2.5">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-destructive/5 border border-destructive/20 rounded-xl px-3 py-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
                         <ReceiptText className="h-3.5 w-3.5 text-destructive shrink-0" />
                         <span className="text-sm font-medium">Outstanding Debts</span>
                       </div>
-                      <span className="font-mono font-bold text-sm text-destructive">{formatKES(pendingDebts)}</span>
+                      <span className="font-mono font-bold text-sm text-destructive shrink-0">{formatKES(pendingDebts)}</span>
                     </div>
                   )}
                   {(outOfStock > 0 || lowStock > 0) && (
-                    <div className="flex items-center justify-between bg-orange-500/5 border border-orange-500/20 rounded-xl px-3 py-2.5">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-orange-500/5 border border-orange-500/20 rounded-xl px-3 py-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
                         <Package className="h-3.5 w-3.5 text-orange-500 shrink-0" />
                         <span className="text-sm font-medium">Stock Alerts</span>
                       </div>
-                      <span className="text-sm font-bold text-orange-500">{outOfStock} out · {lowStock} low</span>
+                      <span className="text-sm font-bold text-orange-500 shrink-0">{outOfStock} out · {lowStock} low</span>
                     </div>
                   )}
                 </div>
@@ -199,7 +199,7 @@ export function CashUpModal({
         </div>
 
         {/* Footer actions */}
-        <div className="px-5 py-4 border-t border-border/60 shrink-0">
+        <div className="px-4 sm:px-5 py-4 border-t border-border/60 shrink-0">
           <Button className="w-full h-12 font-bold gap-2" onClick={handleShare}>
             {copied
               ? <><CheckCheck className="h-4 w-4" /> Copied to clipboard!</>

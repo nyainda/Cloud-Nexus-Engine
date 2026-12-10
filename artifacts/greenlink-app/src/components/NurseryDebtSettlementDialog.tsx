@@ -498,8 +498,8 @@ export function NurseryDebtSettlementDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden rounded-3xl p-0 gap-0">
-        <DialogHeader className="border-b border-border/70 bg-muted/20 px-5 py-4 shrink-0">
+      <DialogContent className="sm:max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden rounded-3xl p-0 sm:p-0 gap-0">
+        <DialogHeader className="border-b border-border/70 bg-muted/20 px-4 sm:px-5 py-4 shrink-0">
           <div className="flex items-start justify-between gap-3 pr-6">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-2xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center shrink-0">
@@ -527,12 +527,12 @@ export function NurseryDebtSettlementDialog({
             </Button>
           </div>
 
-          <div className="mt-3 flex gap-1.5 rounded-xl bg-background/70 border border-border/60 p-1">
+          <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-background/70 border border-border/60 p-1">
             {[
               { id: "settle" as SettlementModalTab, label: "Settle Debt & Split", Icon: Coins },
               {
                 id: "history" as SettlementModalTab,
-                label: `Used on Debts & Ledger (${(metrics?.settledPayments.length ?? 0) + (metrics?.payouts.length ?? 0)})`,
+                label: `Debts & Ledger (${(metrics?.settledPayments.length ?? 0) + (metrics?.payouts.length ?? 0)})`,
                 Icon: History,
               },
             ].map(({ id, label, Icon }) => (
@@ -541,7 +541,7 @@ export function NurseryDebtSettlementDialog({
                 type="button"
                 onClick={() => setActiveTab(id)}
                 className={cn(
-                  "flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                  "min-w-0 inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] sm:text-xs font-semibold transition-all cursor-pointer",
                   activeTab === id
                     ? "bg-primary text-primary-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
@@ -554,7 +554,7 @@ export function NurseryDebtSettlementDialog({
           </div>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {stateQuery.isLoading ? (
             <div className="space-y-3 animate-pulse py-6">
               <div className="h-20 rounded-2xl bg-muted/50" />
@@ -656,11 +656,11 @@ export function NurseryDebtSettlementDialog({
                         </div>
                       )}
                     </div>
-                    {isOwner &&
+                      {isOwner &&
                       metrics.autoSyncConfig?.enabled &&
                       feePct !== metrics.autoSyncConfig.commissionPct && (
-                        <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-600 dark:text-amber-400">
-                          <span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-600 dark:text-amber-400">
+                          <span className="min-w-0">
                             You changed Shop Split to <strong>{feePct}%</strong> (D1 currently uses{" "}
                             <strong>{metrics.autoSyncConfig.commissionPct}%</strong>).
                           </span>
@@ -670,7 +670,7 @@ export function NurseryDebtSettlementDialog({
                             variant="outline"
                             disabled={savingAutoSync}
                             onClick={() => void handleToggleAutoSync(true, feePct)}
-                            className="h-7 rounded-lg text-[11px] cursor-pointer"
+                            className="h-7 rounded-lg text-[11px] cursor-pointer shrink-0"
                           >
                             Save Split to D1
                           </Button>
@@ -1008,13 +1008,13 @@ export function NurseryDebtSettlementDialog({
                                   return (
                                     <div
                                       key={d.id}
-                                      className="flex items-center justify-between text-xs py-1 border-b border-border/40 last:border-0"
+                                      className="flex flex-wrap items-center justify-between gap-1.5 text-xs py-1.5 border-b border-border/40 last:border-0"
                                     >
-                                      <span className="font-mono text-muted-foreground">
+                                      <span className="font-mono text-muted-foreground min-w-0">
                                         #{String(d.id).slice(0, 8).toUpperCase()} ·{" "}
                                         {format(new Date(d.createdAt), "d MMM yyyy")}
                                       </span>
-                                      <span className="flex items-center gap-2 font-mono">
+                                      <span className="flex items-center gap-1.5 font-mono shrink-0 ml-auto">
                                         <span className="text-emerald-500 font-semibold">
                                           -{formatKES(applied)}
                                         </span>
@@ -1173,22 +1173,22 @@ export function NurseryDebtSettlementDialog({
               {/* ── TAB 2: USED ON DEBTS & LEDGER ─────────────────────── */}
               {activeTab === "history" && (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
-                      <p className="text-[10px] font-bold uppercase text-muted-foreground">Used for Debts (D1)</p>
-                      <p className="mt-1 text-sm font-bold font-mono text-amber-500">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div className="min-w-0 rounded-xl border border-border/70 bg-muted/20 p-3">
+                      <p className="text-[10px] font-bold uppercase text-muted-foreground truncate">Used for Debts (D1)</p>
+                      <p className="mt-1 text-sm font-bold font-mono text-amber-500 truncate">
                         {formatKES(metrics.d1SettledNetTotal)}
                       </p>
                     </div>
-                    <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
-                      <p className="text-[10px] font-bold uppercase text-muted-foreground">Cash/M-Pesa Paid Out</p>
-                      <p className="mt-1 text-sm font-bold font-mono text-primary">
+                    <div className="min-w-0 rounded-xl border border-border/70 bg-muted/20 p-3">
+                      <p className="text-[10px] font-bold uppercase text-muted-foreground truncate">Cash/M-Pesa Paid Out</p>
+                      <p className="mt-1 text-sm font-bold font-mono text-primary truncate">
                         {formatKES(metrics.payoutNetTotal)}
                       </p>
                     </div>
-                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                      <p className="text-[10px] font-bold uppercase text-emerald-500">Remaining Available</p>
-                      <p className="mt-1 text-sm font-bold font-mono text-emerald-500">
+                    <div className="col-span-2 sm:col-span-1 min-w-0 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+                      <p className="text-[10px] font-bold uppercase text-emerald-500 truncate">Remaining Available</p>
+                      <p className="mt-1 text-sm font-bold font-mono text-emerald-500 truncate">
                         {formatKES(projection.availableNetProceeds)}
                       </p>
                     </div>

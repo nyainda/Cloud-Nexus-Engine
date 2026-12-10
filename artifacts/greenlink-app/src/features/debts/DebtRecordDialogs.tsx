@@ -243,39 +243,43 @@ export function DebtTransferDialog({
                 const quantity = Number(quantities[index] ?? 0);
                 const selected = quantity > 0;
                 return (
-                  <div key={`${item.productName}-${index}`} className={cn("flex items-center gap-2.5 px-3 py-2.5", index > 0 && "border-t border-border/50")}>
-                    <Checkbox
-                      checked={selected}
-                      onCheckedChange={(checked) => {
-                        setQuantities((current) => ({
-                          ...current,
-                          [index]: checked ? String(available) : "",
-                        }));
-                      }}
-                      aria-label={`Move ${item.productName}`}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold">{item.productName}</p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {formatKES(item.unitPrice)} each · {available} available
-                      </p>
+                  <div key={`${item.productName}-${index}`} className={cn("flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 px-3 py-2.5", index > 0 && "border-t border-border/50")}>
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-full sm:basis-auto">
+                      <Checkbox
+                        checked={selected}
+                        onCheckedChange={(checked) => {
+                          setQuantities((current) => ({
+                            ...current,
+                            [index]: checked ? String(available) : "",
+                          }));
+                        }}
+                        aria-label={`Move ${item.productName}`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold">{item.productName}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {formatKES(item.unitPrice)} each · {available} available
+                        </p>
+                      </div>
                     </div>
-                    <Input
-                      type="number"
-                      min="0"
-                      max={available}
-                      step="any"
-                      value={quantities[index] ?? ""}
-                      onChange={(event) => {
-                        const next = event.target.value;
-                        setQuantities((current) => ({ ...current, [index]: next }));
-                      }}
-                      className="h-8 w-20 text-right text-xs"
-                      aria-label={`Quantity of ${item.productName}`}
-                    />
-                    <span className="w-20 text-right text-xs font-mono font-semibold text-primary">
-                      {formatKES(Math.max(0, quantity * Number(item.unitPrice ?? 0)))}
-                    </span>
+                    <div className="flex items-center justify-end gap-2 ml-auto shrink-0">
+                      <Input
+                        type="number"
+                        min="0"
+                        max={available}
+                        step="any"
+                        value={quantities[index] ?? ""}
+                        onChange={(event) => {
+                          const next = event.target.value;
+                          setQuantities((current) => ({ ...current, [index]: next }));
+                        }}
+                        className="h-8 w-20 text-right text-xs"
+                        aria-label={`Quantity of ${item.productName}`}
+                      />
+                      <span className="w-20 text-right text-xs font-mono font-semibold text-primary">
+                        {formatKES(Math.max(0, quantity * Number(item.unitPrice ?? 0)))}
+                      </span>
+                    </div>
                   </div>
                 );
               })}
