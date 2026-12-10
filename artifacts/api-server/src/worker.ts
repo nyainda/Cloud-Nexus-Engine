@@ -23,6 +23,7 @@ const CUSTOMER_SCHEMA_MARKER = "customer-credit-columns-v1";
 const PERF_INDEXES_MARKER = "perf-indexes-v1";
 const NURSERY_AUTOSYNC_MARKER = "nursery-owner-autosync-v1";
 const NURSERY_PERF_D1_OPT_MARKER = "nursery-perf-d1-opt-v2";
+const NURSERY_PERF_D1_OPT_CAS_MARKER = "nursery-perf-d1-opt-v2-cas";
 
 async function ensureQuotationInvoiceColumns(db: D1Database, appliedKeys: Set<string>): Promise<void> {
   if (appliedKeys.has(QUOTATION_INVOICE_MARKER)) return;
@@ -413,65 +414,86 @@ async function ensureNurseryOwnerAutoSync(db: D1Database, appliedKeys: Set<strin
  *   - Backfills existing shops once during migration
  */
 async function ensureNurseryPerfD1Opt(db: D1Database, appliedKeys: Set<string>): Promise<void> {
-  if (appliedKeys.has(NURSERY_PERF_D1_OPT_MARKER)) return;
+  const hasBaseMarker = appliedKeys.has(NURSERY_PERF_D1_OPT_MARKER);
+  const hasCasMarker = appliedKeys.has(NURSERY_PERF_D1_OPT_CAS_MARKER);
+  if (hasBaseMarker && hasCasMarker) return;
 
-  await db.batch([
-    db.prepare(
-      "CREATE INDEX IF NOT EXISTS idx_nursery_entries_shop_debt ON nursery_sale_entries(shop_id, debt_id) WHERE debt_id IS NOT NULL",
-    ),
-    db.prepare(
-      "CREATE INDEX IF NOT EXISTS idx_debts_shop_paid_notes ON debts(shop_id, notes) WHERE status != 'cancelled' AND amount_paid > 0",
-    ),
-    db.prepare(
-      "CREATE INDEX IF NOT EXISTS idx_debts_shop_credit ON debts(shop_id, created_at) WHERE status != 'cancelled' AND balance < 0",
-    ),
-    db.prepare(
-      "CREATE INDEX IF NOT EXISTS idx_debt_payments_reversal ON debt_payments(debt_id, payment_type, reversal_of_id)",
-    ),
-    db.prepare(
-      "CREATE INDEX IF NOT EXISTS idx_debt_payments_paid_at_debt ON debt_payments(paid_at, debt_id, amount)",
-    ),
-    db.prepare(
-      `CREATE INDEX IF NOT EXISTS idx_debt_payments_plant_links ON debt_payments(debt_id, paid_at)
-       WHERE payment_type != 'reversal'
-         AND (
-           (amount > 0 AND (
-             INSTR(LOWER(COALESCE(note, '')), '[plant-settle:') > 0
-             OR (TRIM(COALESCE(recorded_by, '')) = 'Nursery' AND INSTR(LOWER(COALESCE(note, '')), 'nursery supplier') > 0)
-           ))
-           OR INSTR(LOWER(COALESCE(note, '')), '[plant-settle-adj:') > 0
-         )`,
-    ),
-    db.prepare(
-      "CREATE INDEX IF NOT EXISTS idx_nursery_supplier_receipts_variety ON nursery_supplier_receipts(shop_id, variety_id, supplier_id)",
-    ),
-    db.prepare(`CREATE TABLE IF NOT EXISTS nursery_shop_totals (
-      shop_id TEXT PRIMARY KEY REFERENCES shops(id),
-      collected_till_cents INTEGER NOT NULL DEFAULT 0,
-      credit_sales_cents INTEGER NOT NULL DEFAULT 0,
-      paid_credit_debt_cents INTEGER NOT NULL DEFAULT 0,
-      settled_net_cents INTEGER NOT NULL DEFAULT 0,
-      settled_gross_cents INTEGER NOT NULL DEFAULT 0,
-      has_initial_sweep INTEGER NOT NULL DEFAULT 0,
-      settlement_count INTEGER NOT NULL DEFAULT 0,
-      is_stale INTEGER NOT NULL DEFAULT 0,
-      reconciled_at TEXT,
-      updated_at TEXT NOT NULL
-    )`),
-  ]);
+  if (!hasBaseMarker) {
+    await db.batch([
+      db.prepare(
+        "CREATE INDEX IF NOT EXISTS idx_nursery_entries_shop_debt ON nursery_sale_entries(shop_id, debt_id) WHERE debt_id IS NOT NULL",
+      ),
+      db.prepare(
+        "CREATE INDEX IF NOT EXISTS idx_debts_shop_paid_notes ON debts(shop_id, notes) WHERE status != 'cancelled' AND amount_paid > 0",
+      ),
+      db.prepare(
+        "CREATE INDEX IF NOT EXISTS idx_debts_shop_credit ON debts(shop_id, created_at) WHERE status != 'cancelled' AND balance < 0",
+      ),
+      db.prepare(
+        "CREATE INDEX IF NOT EXISTS idx_debt_payments_reversal ON debt_payments(debt_id, payment_type, reversal_of_id)",
+      ),
+      db.prepare(
+        "CREATE INDEX IF NOT EXISTS idx_debt_payments_paid_at_debt ON debt_payments(paid_at, debt_id, amount)",
+      ),
+      db.prepare(
+        `CREATE INDEX IF NOT EXISTS idx_debt_payments_plant_links ON debt_payments(debt_id, paid_at)
+         WHERE payment_type != 'reversal'
+           AND (
+             (amount > 0 AND (
+               INSTR(LOWER(COALESCE(note, '')), '[plant-settle:') > 0
+               OR (TRIM(COALESCE(recorded_by, '')) = 'Nursery' AND INSTR(LOWER(COALESCE(note, '')), 'nursery supplier') > 0)
+             ))
+             OR INSTR(LOWER(COALESCE(note, '')), '[plant-settle-adj:') > 0
+           )`,
+      ),
+      db.prepare(
+        "CREATE INDEX IF NOT EXISTS idx_nursery_supplier_receipts_variety ON nursery_supplier_receipts(shop_id, variety_id, supplier_id)",
+      ),
+      db.prepare(`CREATE TABLE IF NOT EXISTS nursery_shop_totals (
+        shop_id TEXT PRIMARY KEY REFERENCES shops(id),
+        collected_till_cents INTEGER NOT NULL DEFAULT 0,
+        credit_sales_cents INTEGER NOT NULL DEFAULT 0,
+        paid_credit_debt_cents INTEGER NOT NULL DEFAULT 0,
+        settled_net_cents INTEGER NOT NULL DEFAULT 0,
+        settled_gross_cents INTEGER NOT NULL DEFAULT 0,
+        has_initial_sweep INTEGER NOT NULL DEFAULT 0,
+        settlement_count INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 0,
+        is_stale INTEGER NOT NULL DEFAULT 0,
+        reconciled_at TEXT,
+        updated_at TEXT NOT NULL
+      )`),
+    ]);
+  }
 
-  // Historical backfill for all existing shops using the indexed source queries.
-  const shopsResult = await db.prepare("SELECT id FROM shops").all<{ id: string }>();
-  for (const shop of shopsResult.results ?? []) {
-    if (shop?.id) {
-      await refreshNurseryShopTotals(db, undefined, shop.id);
+  // Upgrade existing pre-CAS nursery_shop_totals tables idempotently without re-running backfill.
+  try {
+    const { results } = await db.prepare("PRAGMA table_info(nursery_shop_totals)").all<{ name: string }>();
+    const columns = new Set((results ?? []).map((row) => row.name));
+    if (columns.size > 0 && !columns.has("version")) {
+      await db.prepare("ALTER TABLE nursery_shop_totals ADD COLUMN version INTEGER NOT NULL DEFAULT 0").run();
+    }
+  } catch { /* table already has version or not yet accessible */ }
+
+  if (!hasBaseMarker) {
+    // Historical backfill for all existing shops using the indexed source queries.
+    const shopsResult = await db.prepare("SELECT id FROM shops").all<{ id: string }>();
+    for (const shop of shopsResult.results ?? []) {
+      if (shop?.id) {
+        await refreshNurseryShopTotals(db, undefined, shop.id);
+      }
     }
   }
 
-  await db
-    .prepare("INSERT OR IGNORE INTO app_migrations (key, applied_at) VALUES (?, ?)")
-    .bind(NURSERY_PERF_D1_OPT_MARKER, new Date().toISOString())
-    .run();
+  const now = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare("INSERT OR IGNORE INTO app_migrations (key, applied_at) VALUES (?, ?)")
+      .bind(NURSERY_PERF_D1_OPT_MARKER, now),
+    db
+      .prepare("INSERT OR IGNORE INTO app_migrations (key, applied_at) VALUES (?, ?)")
+      .bind(NURSERY_PERF_D1_OPT_CAS_MARKER, now),
+  ]);
 }
 
 async function runBootstrapD1(db: D1Database): Promise<void> {

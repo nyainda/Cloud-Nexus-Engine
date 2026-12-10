@@ -8,7 +8,8 @@
     "dev:wrangler": "wrangler dev",
     "deploy": "wrangler deploy",
     "build": "echo 'no build needed'",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:nursery": "node --experimental-sqlite test/nursery-concurrency.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.6.0",

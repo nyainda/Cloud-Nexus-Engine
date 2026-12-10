@@ -404,6 +404,62 @@ async function bootstrapSqlite(db: Database.Database, kv: KVNamespace): Promise<
           < NEW.quantity
         THEN RAISE(ABORT, 'Insufficient nursery supplier stock') END;
       END`,
+    `CREATE TABLE IF NOT EXISTS nursery_auto_sync (
+      shop_id TEXT PRIMARY KEY REFERENCES shops(id),
+      enabled INTEGER NOT NULL DEFAULT 0,
+      owner_customer_name TEXT NOT NULL DEFAULT 'Nursery',
+      owner_customer_phone TEXT NOT NULL DEFAULT '',
+      commission_pct REAL NOT NULL DEFAULT 0,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS nursery_auto_postings (
+      id TEXT PRIMARY KEY,
+      shop_id TEXT NOT NULL,
+      source_key TEXT NOT NULL,
+      source_type TEXT NOT NULL,
+      gross_cents INTEGER NOT NULL,
+      net_cents INTEGER NOT NULL,
+      commission_pct REAL NOT NULL DEFAULT 0,
+      debt_payment_id TEXT,
+      debt_id TEXT,
+      details_json TEXT,
+      created_at TEXT NOT NULL,
+      UNIQUE(shop_id, source_key)
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_nursery_auto_postings_shop_created ON nursery_auto_postings(shop_id, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_debts_shop_status_balance ON debts(shop_id, status, balance)",
+    "CREATE INDEX IF NOT EXISTS idx_debts_shop_notes ON debts(shop_id, notes)",
+    "CREATE INDEX IF NOT EXISTS idx_nursery_entries_shop_debt ON nursery_sale_entries(shop_id, debt_id) WHERE debt_id IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS idx_debts_shop_paid_notes ON debts(shop_id, notes) WHERE status != 'cancelled' AND amount_paid > 0",
+    "CREATE INDEX IF NOT EXISTS idx_debts_shop_credit ON debts(shop_id, created_at) WHERE status != 'cancelled' AND balance < 0",
+    "CREATE INDEX IF NOT EXISTS idx_debt_payments_reversal ON debt_payments(debt_id, payment_type, reversal_of_id)",
+    "CREATE INDEX IF NOT EXISTS idx_debt_payments_paid_at_debt ON debt_payments(paid_at, debt_id, amount)",
+    `CREATE INDEX IF NOT EXISTS idx_debt_payments_plant_links ON debt_payments(debt_id, paid_at)
+     WHERE payment_type != 'reversal'
+       AND (
+         (amount > 0 AND (
+           INSTR(LOWER(COALESCE(note, '')), '[plant-settle:') > 0
+           OR (TRIM(COALESCE(recorded_by, '')) = 'Nursery' AND INSTR(LOWER(COALESCE(note, '')), 'nursery supplier') > 0)
+         ))
+         OR INSTR(LOWER(COALESCE(note, '')), '[plant-settle-adj:') > 0
+       )`,
+    "CREATE INDEX IF NOT EXISTS idx_nursery_supplier_receipts_variety ON nursery_supplier_receipts(shop_id, variety_id, supplier_id)",
+    `CREATE TABLE IF NOT EXISTS nursery_shop_totals (
+      shop_id TEXT PRIMARY KEY REFERENCES shops(id),
+      collected_till_cents INTEGER NOT NULL DEFAULT 0,
+      credit_sales_cents INTEGER NOT NULL DEFAULT 0,
+      paid_credit_debt_cents INTEGER NOT NULL DEFAULT 0,
+      settled_net_cents INTEGER NOT NULL DEFAULT 0,
+      settled_gross_cents INTEGER NOT NULL DEFAULT 0,
+      has_initial_sweep INTEGER NOT NULL DEFAULT 0,
+      settlement_count INTEGER NOT NULL DEFAULT 0,
+      version INTEGER NOT NULL DEFAULT 0,
+      is_stale INTEGER NOT NULL DEFAULT 0,
+      reconciled_at TEXT,
+      updated_at TEXT NOT NULL
+    )`,
+    "ALTER TABLE nursery_shop_totals ADD COLUMN version INTEGER NOT NULL DEFAULT 0",
   ];
   for (const m of MIGRATIONS) {
     try {

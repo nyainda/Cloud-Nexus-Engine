@@ -7,7 +7,13 @@ import { sales, saleItems, products, debts, debtPayments, inventoryMovements, no
 import { kvDel, CK } from "../lib/cache";
 import { normalizeCustomerName } from "../lib/normalize";
 import { allocateCredit, getCustomerCreditSources } from "../lib/debt-credit";
-import { isNurseryCreditDebt, refreshNurseryShopTotals, resolveEffectiveCreditIdentities } from "../lib/nursery-sync";
+import {
+  buildAtomicDeltaNurseryTotalsStatement,
+  computePlantSettlementDelta,
+  ensureFreshNurseryShopTotalsRow,
+  isNurseryCreditDebt,
+  resolveEffectiveCreditIdentities,
+} from "../lib/nursery-sync";
 import { chunk } from "../lib/chunk";
 
 const salesRouter = new Hono<AppEnv>();
@@ -496,22 +502,93 @@ salesRouter.delete("/sales/:saleId", requireAuth, async (c) => {
     }
   }
 
+  let touchedNurseryTotals = false;
   if (sale.saleType === "debt") {
     const linkedDebt = await db.select().from(debts).where(eq(debts.saleId, saleId)).get();
     if (linkedDebt) {
+      const wasCancelled = linkedDebt.status === "cancelled";
+      const [isNursery, plantPayments] = await Promise.all([
+        wasCancelled ? Promise.resolve(false) : isNurseryCreditDebt(c.env.DB, sale.shopId, linkedDebt),
+        wasCancelled
+          ? Promise.resolve({ results: [] as Array<{ amount: number; recordedBy: string | null; note: string | null }> })
+          : c.env.DB
+              .prepare(
+                `SELECT dp.amount, dp.recorded_by AS recordedBy, dp.note
+                 FROM debt_payments dp
+                 WHERE dp.debt_id = ?
+                   AND dp.payment_type != 'reversal'
+                   AND ABS(dp.amount) >= 0.005
+                   AND (
+                     (dp.amount > 0 AND (
+                       INSTR(LOWER(COALESCE(dp.note, '')), '[plant-settle:') > 0
+                       OR (TRIM(COALESCE(dp.recorded_by, '')) = 'Nursery' AND INSTR(LOWER(COALESCE(dp.note, '')), 'nursery supplier') > 0)
+                     ))
+                     OR INSTR(LOWER(COALESCE(dp.note, '')), '[plant-settle-adj:') > 0
+                   )
+                   AND NOT EXISTS (
+                     SELECT 1 FROM debt_payments rev
+                     WHERE rev.debt_id = dp.debt_id
+                       AND rev.payment_type = 'reversal'
+                       AND rev.reversal_of_id = dp.id
+                   )`,
+              )
+              .bind(linkedDebt.id)
+              .all<{ amount: number; recordedBy: string | null; note: string | null }>(),
+      ]);
+
+      const deltaPaidCreditDebtCents = isNursery
+        ? -Math.round(
+            Math.min(
+              Math.max(0, Number(linkedDebt.totalAmount || 0)),
+              Math.max(0, Number(linkedDebt.amountPaid || 0)),
+            ) * 100,
+          )
+        : 0;
+      const settledDelta = computePlantSettlementDelta(
+        (plantPayments.results ?? []).map((p) => ({
+          amount: p.amount,
+          recordedBy: p.recordedBy,
+          note: p.note,
+          sign: -1 as const,
+        })),
+      );
+      const hasNurseryDelta =
+        deltaPaidCreditDebtCents !== 0 ||
+        settledDelta.deltaSettledNetCents !== 0 ||
+        settledDelta.deltaSettledGrossCents !== 0 ||
+        settledDelta.deltaSettlementCount !== 0;
+
+      const cancelNote = `${linkedDebt.notes ? `${linkedDebt.notes} · ` : ""}Sale voided${body.reason ? `: ${body.reason}` : ""}`;
+      const cancelDebtStmt = c.env.DB
+        .prepare(
+          `UPDATE debts
+           SET status = 'cancelled', balance = 0, paid_at = ?, notes = ?
+           WHERE sale_id = ?`,
+        )
+        .bind(now, cancelNote, saleId);
+
       // Keep the debt and its payment history for audit purposes, but remove
-      // the voided sale from outstanding customer balances. Do not rewrite the
-      // original total into a fake "paid" debt.
-      await db.update(debts)
-        .set({
-          status: "cancelled",
-          balance: 0,
-          paidAt: now,
-          notes: `${linkedDebt.notes ? `${linkedDebt.notes} · ` : ""}Sale voided${body.reason ? `: ${body.reason}` : ""}`,
-        })
-        .where(eq(debts.saleId, saleId));
-      if (await isNurseryCreditDebt(c.env.DB, sale.shopId, linkedDebt)) {
-        await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, sale.shopId);
+      // the voided sale from outstanding customer balances and atomically adjust nursery_shop_totals.
+      if (hasNurseryDelta) {
+        const totalsState = await ensureFreshNurseryShopTotalsRow(c.env.DB, sale.shopId);
+        touchedNurseryTotals = true;
+        if (totalsState.ready) {
+          await c.env.DB.batch([
+            cancelDebtStmt,
+            buildAtomicDeltaNurseryTotalsStatement(c.env.DB, {
+              shopId: sale.shopId,
+              deltaPaidCreditDebtCents,
+              deltaSettledNetCents: settledDelta.deltaSettledNetCents,
+              deltaSettledGrossCents: settledDelta.deltaSettledGrossCents,
+              deltaSettlementCount: settledDelta.deltaSettlementCount,
+              now,
+            }),
+          ]);
+        } else {
+          await cancelDebtStmt.run();
+        }
+      } else {
+        await cancelDebtStmt.run();
       }
     }
   }
@@ -533,6 +610,7 @@ salesRouter.delete("/sales/:saleId", requireAuth, async (c) => {
     CK.products(sale.shopId),
     CK.dashboard(sale.shopId, today),
     CK.debts(sale.shopId),
+    ...(touchedNurseryTotals ? [CK.nurseryTotals(sale.shopId)] : []),
   );
   return c.body(null, 204);
 });
@@ -870,6 +948,7 @@ salesRouter.post("/sales/:saleId/returns", requireAuth, async (c) => {
     .where(eq(sales.id, saleId));
 
   // ── Auto-credit debt balance when this is a debt sale ──────────────────────
+  let touchedNurseryTotals = false;
   if (sale.saleType === "debt") {
     const debt = await db.select().from(debts).where(eq(debts.saleId, saleId)).get();
     if (debt) {
@@ -880,28 +959,53 @@ salesRouter.post("/sales/:saleId/returns", requireAuth, async (c) => {
         : (debt.amountPaid ?? 0) > 0
           ? "partial"
           : "unpaid";
-      await db.update(debts)
-        .set({
-          balance: newBalance,
-          totalAmount: newTotalAmount,
-          status: newStatus,
-          paidAt: newStatus === "paid" ? now : (debt.paidAt ?? null),
-        })
-        .where(eq(debts.id, debt.id));
-      await db.insert(auditLog).values({
-        id: crypto.randomUUID(),
-        shopId: body.shopId,
-        action: "debt_return_credit",
-        entityType: "debt",
-        entityId: debt.id,
-        oldValueJson: JSON.stringify({ balance: debt.balance, totalAmount: debt.totalAmount, status: debt.status }),
-        newValueJson: JSON.stringify({ balance: newBalance, totalAmount: newTotalAmount, status: newStatus, returnId }),
-        performedBy: body.processedBy ?? null,
-        createdAt: now,
-      });
-      if (await isNurseryCreditDebt(c.env.DB, body.shopId, debt)) {
-        await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, body.shopId);
+      const isNursery =
+        debt.status !== "cancelled" &&
+        (await isNurseryCreditDebt(c.env.DB, body.shopId, debt));
+      const beforePaidCap = Math.min(Math.max(0, Number(debt.totalAmount ?? 0)), Math.max(0, Number(debt.amountPaid ?? 0)));
+      const afterPaidCap = Math.min(Math.max(0, newTotalAmount), Math.max(0, Number(debt.amountPaid ?? 0)));
+      const deltaPaidCreditDebtCents = isNursery ? Math.round((afterPaidCap - beforePaidCap) * 100) : 0;
+
+      const returnStmts: D1PreparedStatement[] = [
+        c.env.DB
+          .prepare(
+            `UPDATE debts
+             SET balance = ?, total_amount = ?, status = ?, paid_at = ?
+             WHERE id = ?`,
+          )
+          .bind(newBalance, newTotalAmount, newStatus, newStatus === "paid" ? now : (debt.paidAt ?? null), debt.id),
+        c.env.DB
+          .prepare(
+            `INSERT INTO audit_log
+              (id, shop_id, action, entity_type, entity_id, old_value_json, new_value_json, performed_by, created_at)
+             VALUES (?, ?, 'debt_return_credit', 'debt', ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            crypto.randomUUID(),
+            body.shopId,
+            debt.id,
+            JSON.stringify({ balance: debt.balance, totalAmount: debt.totalAmount, status: debt.status }),
+            JSON.stringify({ balance: newBalance, totalAmount: newTotalAmount, status: newStatus, returnId }),
+            body.processedBy ?? null,
+            now,
+          ),
+      ];
+
+      if (deltaPaidCreditDebtCents !== 0) {
+        const totalsState = await ensureFreshNurseryShopTotalsRow(c.env.DB, body.shopId);
+        touchedNurseryTotals = true;
+        if (totalsState.ready) {
+          returnStmts.push(
+            buildAtomicDeltaNurseryTotalsStatement(c.env.DB, {
+              shopId: body.shopId,
+              deltaPaidCreditDebtCents,
+              now,
+            }),
+          );
+        }
       }
+
+      await c.env.DB.batch(returnStmts);
     }
   }
 
@@ -912,8 +1016,10 @@ salesRouter.post("/sales/:saleId/returns", requireAuth, async (c) => {
     c.env.SESSIONS,
     CK.products(body.shopId),
     CK.dashboard(body.shopId, today),
+    CK.debts(body.shopId),
     `c:sales:${body.shopId}:${saleDateStr}:100`,
     `c:sales:${body.shopId}:${saleDateStr}:50`,
+    ...(touchedNurseryTotals ? [CK.nurseryTotals(body.shopId)] : []),
   );
 
   const result = await db
