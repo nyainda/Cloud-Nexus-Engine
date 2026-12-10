@@ -127,8 +127,8 @@ export function ProductSearchSection({ shopId }: { shopId: string }) {
   return (
     <Card className="reports-search-card rounded-2xl border-border/80 bg-card/95 shadow-none">
       <CardHeader className="pb-3 pt-4 px-4 sm:px-5 border-b border-border/60">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex items-start gap-2.5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex items-start gap-2.5 flex-1 basis-56">
             <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shrink-0 mt-0.5">
               <Search className="h-4 w-4" />
             </div>
@@ -177,16 +177,16 @@ export function ProductSearchSection({ shopId }: { shopId: string }) {
 
         {/* Custom date range inputs */}
         {psRange === "custom" && (
-          <div className="flex items-center gap-2 reports-search-date-range">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 reports-search-date-range">
             <input
               type="date"
               value={customFrom}
               onChange={e => setCustomFrom(e.target.value)}
               aria-label="Product lookup start date"
               max={customTo || today}
-              className="flex-1 h-9 px-3 rounded-lg border border-border bg-background/70 text-xs focus:outline-none focus:border-primary"
+              className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-lg border border-border bg-background/70 text-xs focus:outline-none focus:border-primary"
             />
-            <span className="text-muted-foreground text-xs">to</span>
+            <span className="hidden sm:inline text-muted-foreground text-xs shrink-0">to</span>
             <input
               type="date"
               value={customTo}
@@ -194,7 +194,7 @@ export function ProductSearchSection({ shopId }: { shopId: string }) {
               aria-label="Product lookup end date"
               min={customFrom || undefined}
               max={today}
-              className="flex-1 h-9 px-3 rounded-lg border border-border bg-background/70 text-xs focus:outline-none focus:border-primary"
+              className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-lg border border-border bg-background/70 text-xs focus:outline-none focus:border-primary"
             />
           </div>
         )}
@@ -249,8 +249,8 @@ export function ProductSearchSection({ shopId }: { shopId: string }) {
         )}
 
         {resultsCurrent && isError && !isFetching && (
-          <div className="rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-3 flex items-center justify-between gap-3" role="alert">
-            <p className="text-xs text-muted-foreground">Unable to load this lookup. Check your connection, then try again.</p>
+          <div className="rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3" role="alert">
+            <p className="text-xs text-muted-foreground min-w-0">Unable to load this lookup. Check your connection, then try again.</p>
             <button
               type="button"
               onClick={() => { void refetch(); }}

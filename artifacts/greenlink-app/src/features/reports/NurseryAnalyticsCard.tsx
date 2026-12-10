@@ -110,7 +110,7 @@ export function NurseryAnalyticsCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-xl border border-border/70 bg-muted/45 p-1" role="group" aria-label="Nursery period">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/70 bg-muted/45 p-1 w-full sm:w-auto" role="group" aria-label="Nursery period">
             {([
               { id: "period", label: "Page range" },
               { id: "year", label: `This Year (${currentYear})` },
@@ -124,7 +124,7 @@ export function NurseryAnalyticsCard({
                   "px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all",
                   nurseryScope === s.id
                     ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/35"
-                    : "text-muted-foreground hover:text-foreground border border-transparent"
+                    : "text-foreground/75 hover:text-foreground border border-transparent"
                 )}
               >
                 {s.label}
@@ -132,7 +132,7 @@ export function NurseryAnalyticsCard({
             ))}
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded-xl border border-border/70 bg-muted/45 p-1">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/70 bg-muted/45 p-1 w-full sm:w-auto">
             {([
               { id: "chart", label: nurseryBucket === "month" ? "Monthly chart" : "Daily chart" },
               { id: "varieties", label: "Plants sold" },
@@ -146,7 +146,7 @@ export function NurseryAnalyticsCard({
                   "px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all",
                   nurseryView === tab.id
                     ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
+                    : "text-foreground/75 hover:text-foreground"
                 )}
               >
                 {tab.label}
@@ -197,17 +197,17 @@ export function NurseryAnalyticsCard({
         ) : nurserySales ? (
           <>
             <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-              <div className="min-w-0 rounded-xl border border-primary/25 bg-primary/8 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-primary">Plant sales value</p>
-                <p data-testid="text-nursery-analytics-revenue" className="mt-1 truncate font-display text-lg sm:text-xl font-bold tabular-nums text-foreground">
+              <div className="min-w-0 rounded-xl border border-primary/25 bg-primary/8 p-3 sm:p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-primary truncate">Plant sales value</p>
+                <p data-testid="text-nursery-analytics-revenue" className="mt-1 truncate font-display text-base sm:text-xl font-bold tabular-nums text-foreground">
                   {formatKES(nurserySalesTotals.totalRevenueCents / 100)}
                 </p>
-                <p className="mt-0.5 text-[10px] text-muted-foreground">Total across period</p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground truncate">Total across period</p>
               </div>
 
-              <div className="min-w-0 rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Cash received</p>
-                <p className="mt-1 truncate font-display text-lg sm:text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+              <div className="min-w-0 rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-3 sm:p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 truncate">Cash received</p>
+                <p className="mt-1 truncate font-display text-base sm:text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                   {formatKES(nurserySalesTotals.cashCents / 100)}
                 </p>
                 <p className="mt-0.5 text-[10px] text-muted-foreground tabular-nums truncate">
@@ -215,22 +215,22 @@ export function NurseryAnalyticsCard({
                 </p>
               </div>
 
-              <div className="min-w-0 rounded-xl border border-border/70 bg-muted/25 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Plants sold</p>
-                <p data-testid="text-nursery-analytics-seedlings" className="mt-1 font-display text-lg sm:text-xl font-bold tabular-nums">
+              <div className="min-w-0 rounded-xl border border-border/70 bg-muted/25 p-3 sm:p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">Plants sold</p>
+                <p data-testid="text-nursery-analytics-seedlings" className="mt-1 font-display text-base sm:text-xl font-bold tabular-nums truncate">
                   {nurserySalesTotals.seedlingsSold.toLocaleString()}
                 </p>
-                <p className="mt-0.5 text-[10px] text-muted-foreground">Total seedlings & plants</p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground truncate">Total seedlings & plants</p>
               </div>
 
-              <div className="min-w-0 rounded-xl border border-border/70 bg-muted/25 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Received · On credit</p>
-                <p data-testid="text-nursery-analytics-payments" className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-sm sm:text-base font-bold font-mono tabular-nums leading-snug">
+              <div className="min-w-0 rounded-xl border border-border/70 bg-muted/25 p-3 sm:p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground leading-tight">Received · On credit</p>
+                <p data-testid="text-nursery-analytics-payments" className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-xs sm:text-base font-bold font-mono tabular-nums leading-snug">
                   <span>{formatKES((nurserySalesTotals.cashCents + nurserySalesTotals.mpesaCents) / 100)}</span>
                   <span className="text-muted-foreground">·</span>
                   <span className="text-amber-600 dark:text-amber-400">{formatKES(nurserySalesTotals.creditCents / 100)}</span>
                 </p>
-                <p className="mt-0.5 text-[10px] text-muted-foreground tabular-nums">Cash+M-Pesa vs Credit</p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground tabular-nums leading-snug">Cash+M-Pesa vs Credit</p>
               </div>
             </div>
 
@@ -258,39 +258,39 @@ export function NurseryAnalyticsCard({
                   </button>
                 </div>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                  <div className="rounded-lg border border-border/60 bg-background/75 p-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Used to Pay Debts</p>
-                    <p className="mt-0.5 text-sm font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                  <div className="min-w-0 rounded-lg border border-border/60 bg-background/75 p-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground leading-tight">Used to Pay Debts</p>
+                    <p className="mt-0.5 text-xs sm:text-sm font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
                       {formatKES(nurserySettlementMetrics.d1SettledNetTotal)}
                     </p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-[10px] text-muted-foreground leading-snug">
                       {nurserySettlementMetrics.settledPayments.length} settlement{nurserySettlementMetrics.settledPayments.length === 1 ? "" : "s"} in D1
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border/60 bg-background/75 p-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Shop Profit Kept</p>
-                    <p className="mt-0.5 text-sm font-bold font-mono tabular-nums text-foreground">
+                  <div className="min-w-0 rounded-lg border border-border/60 bg-background/75 p-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground leading-tight">Shop Profit Kept</p>
+                    <p className="mt-0.5 text-xs sm:text-sm font-bold font-mono tabular-nums text-foreground">
                       {formatKES(nurserySettlementProjection.totalShopProfit)}
                     </p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-[10px] text-muted-foreground leading-snug">
                       {nurserySettlementMetrics.shopConfig.commissionPct}% shop share
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border/60 bg-background/75 p-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Cash/M-Pesa Paid Out</p>
-                    <p className="mt-0.5 text-sm font-bold font-mono tabular-nums text-primary">
+                  <div className="min-w-0 rounded-lg border border-border/60 bg-background/75 p-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground leading-tight">Cash/M-Pesa Paid Out</p>
+                    <p className="mt-0.5 text-xs sm:text-sm font-bold font-mono tabular-nums text-primary">
                       {formatKES(nurserySettlementMetrics.payoutNetTotal)}
                     </p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-[10px] text-muted-foreground leading-snug">
                       {nurserySettlementMetrics.payouts.length} payout{nurserySettlementMetrics.payouts.length === 1 ? "" : "s"} recorded
                     </p>
                   </div>
-                  <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Remaining Balance</p>
-                    <p className="mt-0.5 text-sm font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                  <div className="min-w-0 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 leading-tight">Remaining Balance</p>
+                    <p className="mt-0.5 text-xs sm:text-sm font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                       {formatKES(nurserySettlementProjection.availableNetProceeds)}
                     </p>
-                    <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80">
+                    <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 leading-snug">
                       {nurserySettlementMetrics.autoSyncConfig?.enabled && nurserySettlementProjection.availableNetProceeds <= 0.01
                         ? "Auto-synced to account"
                         : `From ${nurserySettlementMetrics.shopConfig.poolMode === "collected" ? "Cash+M-Pesa+Paid Credit" : "All Plant Sales"}`}
@@ -319,7 +319,7 @@ export function NurseryAnalyticsCard({
               ) : (
                 <div className="h-52 sm:h-60" aria-label={nurseryBucket === "month" ? "Monthly nursery plant sales chart" : "Daily nursery plant sales chart"}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={nurserySalesChartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <BarChart data={nurserySalesChartData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
                       <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 3" />
                       <XAxis
                         dataKey="label"
@@ -329,7 +329,7 @@ export function NurseryAnalyticsCard({
                         tickLine={false}
                       />
                       <YAxis
-                        width={48}
+                        width={42}
                         tickFormatter={value => value >= 1000 ? `${(value / 1000).toFixed(0)}k` : String(value)}
                         tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
                         axisLine={false}
@@ -354,7 +354,7 @@ export function NurseryAnalyticsCard({
                     type="search"
                     value={nurserySearch}
                     onChange={e => onNurserySearchChange(e.target.value)}
-                    placeholder={nurseryView === "varieties" ? "Filter plant varieties sold…" : "Filter records by plant variety, customer, or supplier…"}
+                    placeholder={nurseryView === "varieties" ? "Filter varieties sold…" : "Filter variety, customer, or supplier…"}
                     className="h-9 w-full rounded-xl border border-border/80 bg-background/70 pl-9 pr-8 text-xs focus:outline-none focus:border-primary"
                   />
                   {nurserySearch && (
@@ -372,61 +372,98 @@ export function NurseryAnalyticsCard({
                   nurseryVarietiesLoading && !nurseryVarietyReport ? (
                     <div className="space-y-2"><Skeleton className="h-10 rounded-xl" /><Skeleton className="h-10 rounded-xl" /><Skeleton className="h-10 rounded-xl" /></div>
                   ) : nurseryVarietiesError ? (
-                    <div className="flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs">
                       <span className="text-destructive">Could not load plant varieties sold.</span>
                       <Button type="button" size="sm" variant="outline" onClick={onRetryNurseryVarieties}>Retry</Button>
                     </div>
                   ) : filteredNurseryVarieties.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">No plant varieties sold match this period.</p>
                   ) : (
-                    <div className="overflow-x-auto rounded-xl border border-border/80 bg-background/40 max-h-[380px] overflow-y-auto">
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead className="sticky top-0 border-b border-border/70 bg-card/95 backdrop-blur-sm text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                          <tr>
-                            <th className="py-2.5 pl-4 pr-3">Plant Variety</th>
-                            <th className="py-2.5 px-3 text-right whitespace-nowrap">Plants Sold</th>
-                            <th className="py-2.5 px-3 text-right whitespace-nowrap hidden sm:table-cell">Cash · M-Pesa · Credit</th>
-                            <th className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap">Revenue</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/50">
-                          {filteredNurseryVarieties.map((row, idx) => (
-                            <tr key={row.varietyKey || row.varietyId || idx} className="hover:bg-muted/25">
-                              <td className="py-2.5 pl-4 pr-3 font-semibold text-foreground">{row.varietyName}</td>
-                              <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums">{Number(row.quantity || 0).toLocaleString()}</td>
-                              <td className="py-2.5 px-3 text-right font-mono text-[11px] text-muted-foreground tabular-nums hidden sm:table-cell whitespace-nowrap">
-                                {formatKES(Number(row.cashCents || 0) / 100)} · {formatKES(Number(row.mpesaCents || 0) / 100)} · {formatKES(Number(row.creditCents || 0) / 100)}
-                              </td>
-                              <td className="py-2.5 pl-3 pr-4 text-right font-mono font-bold text-primary tabular-nums whitespace-nowrap">
+                    <>
+                      <div className="sm:hidden rounded-xl border border-border/80 bg-background/40 max-h-[380px] overflow-y-auto divide-y divide-border/50">
+                        {filteredNurseryVarieties.map((row, idx) => (
+                          <div key={row.varietyKey || row.varietyId || idx} className="px-3.5 py-2.5 space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xs font-semibold text-foreground break-words min-w-0">{row.varietyName}</span>
+                              <span className="text-xs font-mono font-bold text-primary tabular-nums whitespace-nowrap shrink-0">
                                 {formatKES(Number(row.totalAmountCents || 0) / 100)}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground font-mono tabular-nums">
+                              <span>{Number(row.quantity || 0).toLocaleString()} plants</span>
+                              <span className="truncate">
+                                Cash {formatKES(Number(row.cashCents || 0) / 100)} · M-Pesa {formatKES(Number(row.mpesaCents || 0) / 100)} · Cr {formatKES(Number(row.creditCents || 0) / 100)}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                        <div className="sticky bottom-0 border-t border-border bg-card/95 backdrop-blur-sm px-3.5 py-2.5 space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                            <span>TOTAL ({filteredNurseryVarieties.length} {filteredNurseryVarieties.length === 1 ? "variety" : "varieties"})</span>
+                            <span className="font-mono text-primary tabular-nums">
+                              {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.totalAmountCents || 0), 0) / 100)}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-emerald-500 tabular-nums">
+                            <span className="text-foreground font-semibold">
+                              {filteredNurseryVarieties.reduce((s, r) => s + Number(r.quantity || 0), 0).toLocaleString()} plants
+                            </span>
+                            <span>
+                              Cash {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.cashCents || 0), 0) / 100)} · M-Pesa {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.mpesaCents || 0), 0) / 100)} · Cr {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.creditCents || 0), 0) / 100)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="hidden sm:block overflow-x-auto rounded-xl border border-border/80 bg-background/40 max-h-[380px] overflow-y-auto">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead className="sticky top-0 border-b border-border/70 bg-card/95 backdrop-blur-sm text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            <tr>
+                              <th className="py-2.5 pl-4 pr-3">Plant Variety</th>
+                              <th className="py-2.5 px-3 text-right whitespace-nowrap">Plants Sold</th>
+                              <th className="py-2.5 px-3 text-right whitespace-nowrap hidden sm:table-cell">Cash · M-Pesa · Credit</th>
+                              <th className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap">Revenue</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/50">
+                            {filteredNurseryVarieties.map((row, idx) => (
+                              <tr key={row.varietyKey || row.varietyId || idx} className="hover:bg-muted/25">
+                                <td className="py-2.5 pl-4 pr-3 font-semibold text-foreground">{row.varietyName}</td>
+                                <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums">{Number(row.quantity || 0).toLocaleString()}</td>
+                                <td className="py-2.5 px-3 text-right font-mono text-[11px] text-muted-foreground tabular-nums hidden sm:table-cell whitespace-nowrap">
+                                  {formatKES(Number(row.cashCents || 0) / 100)} · {formatKES(Number(row.mpesaCents || 0) / 100)} · {formatKES(Number(row.creditCents || 0) / 100)}
+                                </td>
+                                <td className="py-2.5 pl-3 pr-4 text-right font-mono font-bold text-primary tabular-nums whitespace-nowrap">
+                                  {formatKES(Number(row.totalAmountCents || 0) / 100)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot className="sticky bottom-0 border-t border-border bg-card/95 backdrop-blur-sm font-bold">
+                            <tr>
+                              <td className="py-2.5 pl-4 pr-3 text-foreground">
+                                TOTAL ({filteredNurseryVarieties.length} {filteredNurseryVarieties.length === 1 ? "variety" : "varieties"})
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono tabular-nums text-foreground">
+                                {filteredNurseryVarieties.reduce((s, r) => s + Number(r.quantity || 0), 0).toLocaleString()}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono text-[11px] text-emerald-500 tabular-nums hidden sm:table-cell whitespace-nowrap">
+                                Cash {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.cashCents || 0), 0) / 100)} · M-Pesa {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.mpesaCents || 0), 0) / 100)} · Credit {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.creditCents || 0), 0) / 100)}
+                              </td>
+                              <td className="py-2.5 pl-3 pr-4 text-right font-mono text-primary tabular-nums whitespace-nowrap">
+                                {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.totalAmountCents || 0), 0) / 100)}
                               </td>
                             </tr>
-                          ))}
-                        </tbody>
-                        <tfoot className="sticky bottom-0 border-t border-border bg-card/95 backdrop-blur-sm font-bold">
-                          <tr>
-                            <td className="py-2.5 pl-4 pr-3 text-foreground">
-                              TOTAL ({filteredNurseryVarieties.length} {filteredNurseryVarieties.length === 1 ? "variety" : "varieties"})
-                            </td>
-                            <td className="py-2.5 px-3 text-right font-mono tabular-nums text-foreground">
-                              {filteredNurseryVarieties.reduce((s, r) => s + Number(r.quantity || 0), 0).toLocaleString()}
-                            </td>
-                            <td className="py-2.5 px-3 text-right font-mono text-[11px] text-emerald-500 tabular-nums hidden sm:table-cell whitespace-nowrap">
-                              Cash {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.cashCents || 0), 0) / 100)} · M-Pesa {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.mpesaCents || 0), 0) / 100)} · Credit {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.creditCents || 0), 0) / 100)}
-                            </td>
-                            <td className="py-2.5 pl-3 pr-4 text-right font-mono text-primary tabular-nums whitespace-nowrap">
-                              {formatKES(filteredNurseryVarieties.reduce((s, r) => s + Number(r.totalAmountCents || 0), 0) / 100)}
-                            </td>
-                          </tr>
-                        </tfoot>
-                      </table>
-                    </div>
+                          </tfoot>
+                        </table>
+                      </div>
+                    </>
                   )
                 ) : (
                   nurseryEntriesLoading && !nurseryEntriesReport ? (
                     <div className="space-y-2"><Skeleton className="h-10 rounded-xl" /><Skeleton className="h-10 rounded-xl" /><Skeleton className="h-10 rounded-xl" /></div>
                   ) : nurseryEntriesError ? (
-                    <div className="flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs">
                       <span className="text-destructive">Could not load nursery sales records.</span>
                       <Button type="button" size="sm" variant="outline" onClick={onRetryNurseryEntries}>Retry</Button>
                     </div>
@@ -434,7 +471,44 @@ export function NurseryAnalyticsCard({
                     <p className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">No individual nursery plant sales recorded in this period.</p>
                   ) : (
                     <div className="space-y-2">
-                      <div className="overflow-x-auto rounded-xl border border-border/80 bg-background/40 max-h-[380px] overflow-y-auto">
+                      <div className="sm:hidden rounded-xl border border-border/80 bg-background/40 max-h-[380px] overflow-y-auto divide-y divide-border/50">
+                        {filteredNurseryEntries.map(entry => (
+                          <div key={entry.id} className="px-3.5 py-2.5 space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-semibold text-foreground break-words">{entry.varietyName}</p>
+                                {entry.sourceSupplierName && (
+                                  <p className="text-[10px] text-muted-foreground truncate">From: {entry.sourceSupplierName}</p>
+                                )}
+                              </div>
+                              <span className="text-xs font-mono font-bold text-foreground tabular-nums whitespace-nowrap shrink-0">
+                                {formatKES(Number(entry.totalAmountCents || 0) / 100)}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                              <span className="min-w-0 truncate">
+                                {entry.customerName || "Walk-in"}
+                                {entry.customerPhone ? <span className="ml-1 font-mono text-[10px]">({entry.customerPhone})</span> : null}
+                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="font-mono text-[10px]">
+                                  {format(new Date(`${entry.businessDate}T12:00:00`), "d MMM yy")} · ×{entry.quantity}
+                                </span>
+                                <span className={cn(
+                                  "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
+                                  entry.paymentMethod === "cash" ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                  : entry.paymentMethod === "mpesa" ? "bg-sky-500/12 text-sky-600 dark:text-sky-400"
+                                  : "bg-amber-500/12 text-amber-600 dark:text-amber-400"
+                                )}>
+                                  {entry.paymentMethod}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="hidden sm:block overflow-x-auto rounded-xl border border-border/80 bg-background/40 max-h-[380px] overflow-y-auto">
                         <table className="w-full border-collapse text-left text-xs">
                           <thead className="sticky top-0 border-b border-border/70 bg-card/95 backdrop-blur-sm text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                             <tr>
@@ -481,7 +555,7 @@ export function NurseryAnalyticsCard({
                           </tbody>
                         </table>
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-muted-foreground px-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground px-1">
                         <span>
                           Showing {filteredNurseryEntries.length.toLocaleString()} of {(nurseryEntriesReport?.total ?? filteredNurseryEntries.length).toLocaleString()} records
                         </span>

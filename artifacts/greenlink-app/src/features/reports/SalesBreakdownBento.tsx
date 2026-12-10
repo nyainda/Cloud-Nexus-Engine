@@ -35,9 +35,9 @@ export function SalesBreakdownBento({
       {/* Top Selling Products (5 cols) */}
       <Card className="lg:col-span-5 reports-products rounded-2xl border-border/80 bg-card/95 shadow-none">
         <CardHeader className="pb-2.5 pt-4 px-4 sm:px-5 border-b border-border/60">
-          <CardTitle className="font-display text-sm sm:text-base font-bold tracking-normal flex items-center gap-2">
+          <CardTitle className="font-display text-sm sm:text-base font-bold tracking-normal flex flex-wrap items-center gap-2">
             <Trophy className="h-4 w-4 text-amber-500 shrink-0" />
-            Top Selling Products
+            <span>Top Selling Products</span>
             <span className="text-xs font-normal text-muted-foreground ml-auto">
               {dateRange.from === dateRange.to ? "Today" : `${dateRange.from} – ${dateRange.to}`}
             </span>
@@ -104,10 +104,10 @@ export function SalesBreakdownBento({
       <Card className="lg:col-span-7 reports-categories rounded-2xl border-border/80 bg-card/95 shadow-none">
         <CardHeader className="pb-2.5 pt-4 px-4 sm:px-5 border-b border-border/60">
           <div className="flex items-center justify-between w-full gap-2 flex-wrap">
-            <CardTitle className="font-display text-sm sm:text-base font-bold tracking-normal flex items-center gap-2">
+            <CardTitle className="font-display text-sm sm:text-base font-bold tracking-normal flex flex-wrap items-center gap-2 min-w-0">
               <Layers className="h-4 w-4 text-violet-500 shrink-0" />
-              Category Breakdown
-              <span className="text-xs font-normal text-muted-foreground ml-1">
+              <span>Category Breakdown</span>
+              <span className="text-xs font-normal text-muted-foreground">
                 {dateRange.from === dateRange.to ? "Today" : `${dateRange.from} – ${dateRange.to}`}
               </span>
             </CardTitle>
@@ -211,7 +211,7 @@ export function SalesBreakdownBento({
 
                     {isExpanded && (
                       <div className="bg-muted/20 border-t border-border/60">
-                        <div className="flex items-center justify-between px-4 py-2 border-b border-border/40">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-border/40">
                           <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                             {prods.length} product{prods.length !== 1 ? "s" : ""} sold
                           </span>

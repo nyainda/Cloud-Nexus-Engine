@@ -359,11 +359,11 @@ export default function Debts() {
           {/* Executive Header */}
           <header className="border-b border-border/70 bg-background/90 px-4 sm:px-6 py-4">
             <div className="flex flex-wrap items-center justify-between gap-3.5">
-              <div className="flex items-center gap-3.5 min-w-[230px] flex-1">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/12 border border-primary/25 text-primary">
+              <div className="flex items-center gap-3 min-w-0 flex-1 basis-full sm:basis-auto">
+                <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/12 border border-primary/25 text-primary">
                   <Wallet className="h-5 w-5" />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-primary">
                     <span>Credit Ledger</span>
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -371,13 +371,13 @@ export default function Debts() {
                   <h1 className="font-display text-2xl sm:text-[26px] font-bold tracking-normal leading-tight text-foreground">
                     Customer Debts
                   </h1>
-                  <p className="text-xs sm:text-sm text-muted-foreground truncate">
+                  <p className="text-xs sm:text-sm text-muted-foreground">
                     Track credit balances, partial settlements, statements & WhatsApp reminders.
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
                 {(nurseryTotalGross > 0 || nurserySuppliers.length > 0) && (
                   <button
                     type="button"
@@ -445,7 +445,7 @@ export default function Debts() {
             </div>
 
             {/* Interactive 4-Card KPI Strip */}
-            <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
               {STAT_CARDS.map(({ label, tabKey, value, sub, Icon, iconBg, iconColor, valueCss, ringCss }) => {
                 const isActive = tab === tabKey;
                 return (
@@ -454,22 +454,22 @@ export default function Debts() {
                     type="button"
                     onClick={() => { setTab(tabKey); setSelectedDebt(null); }}
                     className={cn(
-                      "text-left rounded-2xl border p-3.5 transition-all hover:border-primary/40",
+                      "min-w-0 text-left rounded-2xl border p-2.5 sm:p-3.5 transition-all hover:border-primary/40",
                       isActive ? ringCss : "border-border/80 bg-card/95"
                     )}
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between gap-1.5 sm:gap-2">
                       <div className="min-w-0">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground truncate">{label}</p>
-                        <p className={cn("font-display mt-1 text-lg sm:text-xl font-bold tabular-nums leading-tight truncate", valueCss)}>
+                        <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground leading-tight">{label}</p>
+                        <p className={cn("font-display mt-1 text-[15px] sm:text-xl font-bold tabular-nums leading-tight", valueCss)}>
                           {value}
                         </p>
                       </div>
-                      <div className={cn("w-9 h-9 rounded-xl border flex items-center justify-center shrink-0", iconBg)}>
-                        <Icon className={cn("h-4 w-4", iconColor)} />
+                      <div className={cn("w-6 h-6 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border flex items-center justify-center shrink-0", iconBg)}>
+                        <Icon className={cn("h-3 w-3 sm:h-4 sm:w-4", iconColor)} />
                       </div>
                     </div>
-                    <p className="text-[11px] text-muted-foreground mt-1.5 truncate">{sub}</p>
+                    <p className="text-[11px] text-muted-foreground mt-1.5 leading-snug line-clamp-2 sm:truncate">{sub}</p>
                   </button>
                 );
               })}
@@ -487,7 +487,7 @@ export default function Debts() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-xs font-bold text-foreground truncate">
+                        <p className="text-xs font-bold text-foreground leading-snug">
                           Nursery Plant Proceeds · {shopName}
                         </p>
                         {nurseryMetrics.autoSyncConfig?.enabled && (
@@ -556,35 +556,35 @@ export default function Debts() {
                 </div>
 
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                  <div className="rounded-xl border border-border/60 bg-background/75 p-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Collected Plant Money</p>
-                    <p className="mt-0.5 text-sm font-bold font-mono tabular-nums text-foreground">
+                  <div className="min-w-0 rounded-xl border border-border/60 bg-background/75 p-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground leading-tight">Collected Plant Money</p>
+                    <p className="mt-0.5 text-xs sm:text-sm font-bold font-mono tabular-nums text-foreground truncate">
                       {formatKES(nurseryMetrics.collectedCashMpesa)}
                     </p>
-                    <p className="text-[10px] text-muted-foreground">of {formatKES(nurseryMetrics.grossTotal)} total</p>
+                    <p className="text-[10px] text-muted-foreground leading-snug line-clamp-2 sm:truncate">of {formatKES(nurseryMetrics.grossTotal)} total</p>
                   </div>
-                  <div className="rounded-xl border border-border/60 bg-background/75 p-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Used to Pay Debts</p>
-                    <p className="mt-0.5 text-sm font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                  <div className="min-w-0 rounded-xl border border-border/60 bg-background/75 p-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground leading-tight">Used to Pay Debts</p>
+                    <p className="mt-0.5 text-xs sm:text-sm font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 truncate">
                       {formatKES(nurseryMetrics.d1SettledNetTotal)}
                     </p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-[10px] text-muted-foreground leading-snug line-clamp-2 sm:truncate">
                       {nurseryMetrics.settledPayments.length} settlement{nurseryMetrics.settledPayments.length === 1 ? "" : "s"} in D1
                     </p>
                   </div>
-                  <div className="rounded-xl border border-border/60 bg-background/75 p-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Shop Profit Kept</p>
-                    <p className="mt-0.5 text-sm font-bold font-mono tabular-nums text-foreground">
+                  <div className="min-w-0 rounded-xl border border-border/60 bg-background/75 p-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground leading-tight">Shop Profit Kept</p>
+                    <p className="mt-0.5 text-xs sm:text-sm font-bold font-mono tabular-nums text-foreground truncate">
                       {formatKES(nurseryProjection.totalShopProfit)}
                     </p>
-                    <p className="text-[10px] text-muted-foreground">{nurseryMetrics.shopConfig.commissionPct}% split</p>
+                    <p className="text-[10px] text-muted-foreground leading-snug line-clamp-2 sm:truncate">{nurseryMetrics.shopConfig.commissionPct}% split</p>
                   </div>
-                  <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Available Plant Balance</p>
-                    <p className="mt-0.5 text-sm font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                  <div className="min-w-0 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 leading-tight">Available Plant Balance</p>
+                    <p className="mt-0.5 text-xs sm:text-sm font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 truncate">
                       {formatKES(nurseryProjection.availableNetProceeds)}
                     </p>
-                    <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80">
+                    <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 leading-snug line-clamp-2 sm:truncate">
                       {nurseryMetrics.payoutNetTotal > 0
                         ? `After ${formatKES(nurseryMetrics.payoutNetTotal)} payouts`
                         : nurseryMetrics.autoSyncConfig?.enabled && nurseryProjection.availableNetProceeds <= 0.01
@@ -635,13 +635,13 @@ export default function Debts() {
                 </div>
               </div>
 
-              <div className="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
+              <div className="flex flex-wrap gap-1.5">
                 {TABS.map(t => (
                   <button
                     key={t.value}
                     onClick={() => { setTab(t.value); setSelectedDebt(null); }}
                     className={cn(
-                      "shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all whitespace-nowrap",
+                      "flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all whitespace-nowrap",
                       tab === t.value
                         ? "bg-primary text-primary-foreground border-primary shadow-sm"
                         : "bg-muted/40 border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -666,7 +666,7 @@ export default function Debts() {
               {/* Header row */}
               {!isLoading && filtered.length > 0 && (
                 viewMode === "customers" ? (
-                  <div className="hidden sm:grid grid-cols-[minmax(190px,1.5fr)_minmax(110px,0.8fr)_minmax(115px,0.9fr)_92px_auto] items-center gap-3 px-4 py-2.5 border-b border-border/70 bg-muted/25 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <div className="hidden md:grid grid-cols-[minmax(180px,1.5fr)_minmax(100px,0.8fr)_minmax(110px,0.9fr)_88px_auto] items-center gap-3 px-4 py-2.5 border-b border-border/70 bg-muted/25 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                     <span>Customer Account</span>
                     <span className="text-right">Total Issued</span>
                     <span className="text-right">Balance Due</span>
@@ -674,7 +674,7 @@ export default function Debts() {
                     <span className="text-right">Actions</span>
                   </div>
                 ) : (
-                  <div className="hidden sm:grid grid-cols-[auto_1fr_120px_115px_100px_32px] items-center gap-3 px-4 py-2.5 border-b border-border/70 bg-muted/25 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <div className="hidden md:grid grid-cols-[auto_1fr_115px_115px_96px_28px] items-center gap-3 px-4 py-2.5 border-b border-border/70 bg-muted/25 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                     <div className="w-9" />
                     <span>Customer</span>
                     <span className="text-right">Total Issued</span>
@@ -794,7 +794,7 @@ export default function Debts() {
                             onClick={() => setSelectedDebt(isSelected ? null : debt)}
                             className={cn(
                               "group cursor-pointer transition-colors",
-                              "flex sm:grid sm:grid-cols-[auto_1fr_120px_115px_100px_32px] items-center gap-3 px-4 py-3.5",
+                              "flex md:grid md:grid-cols-[auto_1fr_115px_115px_96px_28px] items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-3.5",
                               isSelected
                                 ? "bg-primary/10 border-l-2 border-l-primary"
                                 : "hover:bg-muted/25 border-l-2 border-l-transparent"
@@ -804,9 +804,9 @@ export default function Debts() {
                               {initials || "?"}
                             </div>
 
-                            <div className="flex-1 sm:flex-none min-w-0">
+                            <div className="flex-1 md:flex-none min-w-0">
                               <p className="text-sm font-semibold text-foreground truncate leading-snug">{toTitleCase(debt.customerName)}</p>
-                              <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5 truncate">
+                              <p className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
                                 {debt.customerPhone ? (
                                   <span className="inline-flex items-center gap-1 font-mono">
                                     <Phone className="h-2.5 w-2.5 shrink-0" />{debt.customerPhone}
@@ -816,16 +816,20 @@ export default function Debts() {
                                 )}
                                 <span>·</span>
                                 <span>{daysAgo === 0 ? "Today" : `${daysAgo}d ago`}</span>
+                                <span className="md:hidden">· {formatKES(debt.totalAmount)}</span>
                               </p>
                             </div>
 
-                            <div className="hidden sm:block text-right">
+                            <div className="hidden md:block text-right">
                               <p className="text-sm font-semibold font-mono tabular-nums text-foreground">{formatKES(debt.totalAmount)}</p>
                               <p className="text-[10px] text-muted-foreground tabular-nums">Paid: {formatKES(totalPaid)}</p>
                             </div>
 
                             <div className="text-right shrink-0">
                               <p className={cn("text-sm font-bold font-mono tabular-nums", balanceCss)}>{formatKES(balanceDue)}</p>
+                              <span className={cn("md:hidden mt-0.5 inline-flex text-[9px] font-bold px-1.5 py-0.5 rounded-full border uppercase tracking-wider", statusBadge)}>
+                                {statusLabel}
+                              </span>
                               {customerCredit > 0 && (
                                 <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
                                   +{formatKES(customerCredit)} credit
@@ -833,13 +837,13 @@ export default function Debts() {
                               )}
                             </div>
 
-                            <div className="hidden sm:flex justify-center">
+                            <div className="hidden md:flex justify-center">
                               <span className={cn("text-[10px] font-bold px-2.5 py-0.5 rounded-full border uppercase tracking-wider", statusBadge)}>
                                 {statusLabel}
                               </span>
                             </div>
 
-                            <div className="hidden sm:flex items-center justify-center">
+                            <div className="hidden md:flex items-center justify-center">
                               <ChevronRight className={cn("h-4 w-4 transition-colors", isSelected ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} />
                             </div>
                           </div>

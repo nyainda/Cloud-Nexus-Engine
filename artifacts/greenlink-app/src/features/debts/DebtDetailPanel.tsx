@@ -162,28 +162,28 @@ export function DebtDetailPanel({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="bg-muted/30 rounded-xl p-3 border border-border/40">
+              <div className="min-w-0 bg-muted/30 rounded-xl p-3 border border-border/40">
                 <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">Total Amount</p>
-                <p className="text-sm font-bold font-mono text-foreground">{formatKES(debt.totalAmount)}</p>
+                <p className="text-sm font-bold font-mono text-foreground truncate">{formatKES(debt.totalAmount)}</p>
               </div>
-              <div className="bg-emerald-500/5 rounded-xl p-3 border border-emerald-500/15">
+              <div className="min-w-0 bg-emerald-500/5 rounded-xl p-3 border border-emerald-500/15">
                 <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">Amount Paid</p>
-                <p className="text-sm font-bold font-mono text-emerald-400">{formatKES(totalPaid)}</p>
+                <p className="text-sm font-bold font-mono text-emerald-400 truncate">{formatKES(totalPaid)}</p>
               </div>
-              <div className={cn("rounded-xl p-3 border", isPaid ? "bg-emerald-500/5 border-emerald-500/15" : "bg-destructive/5 border-destructive/15")}>
+              <div className={cn("min-w-0 rounded-xl p-3 border", isPaid ? "bg-emerald-500/5 border-emerald-500/15" : "bg-destructive/5 border-destructive/15")}>
                 <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
                   {balanceDue <= 0.005 ? "Paid in Full" : "Balance Due"}
                 </p>
-                <p className={cn("text-sm font-bold font-mono", statusColor)}>{formatKES(balanceDue)}</p>
+                <p className={cn("text-sm font-bold font-mono truncate", statusColor)}>{formatKES(balanceDue)}</p>
               </div>
-              <div className="bg-muted/30 rounded-xl p-3 border border-border/40">
+              <div className="min-w-0 bg-muted/30 rounded-xl p-3 border border-border/40">
                 <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">Status</p>
                 <span className={cn("text-xs font-bold", statusColor)}>{statusLabel}</span>
               </div>
               {customerCredit > 0 && (
-                <div className="rounded-xl p-3 border border-emerald-500/15 bg-emerald-500/5">
+                <div className="col-span-2 min-w-0 rounded-xl p-3 border border-emerald-500/15 bg-emerald-500/5">
                   <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5">Customer Credit</p>
-                  <p className="text-sm font-bold font-mono text-emerald-400">{formatKES(customerCredit)}</p>
+                  <p className="text-sm font-bold font-mono text-emerald-400 truncate">{formatKES(customerCredit)}</p>
                   <p className="text-[10px] text-muted-foreground mt-1">Available for the customer&apos;s next debt or sale.</p>
                 </div>
               )}
@@ -329,20 +329,37 @@ export function DebtDetailPanel({
             ) : (
               <div className="space-y-2">
                 <div className="rounded-xl border border-border overflow-hidden">
-                  <div className="grid grid-cols-[1fr_32px_minmax(90px,auto)_minmax(90px,auto)] bg-muted/50 border-b border-border">
-                    <div className="px-3 py-2 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Product</div>
-                    <div className="px-1 py-2 text-[9px] font-bold uppercase tracking-wider text-muted-foreground text-right">Qty</div>
-                    <div className="px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-muted-foreground text-right">Unit</div>
-                    <div className="px-3 py-2 text-[9px] font-bold uppercase tracking-wider text-muted-foreground text-right">Total</div>
+                  <div className="sm:hidden divide-y divide-border/50">
+                    {items.map((item: any, i: number) => (
+                      <div key={i} className="px-3 py-2.5 flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-foreground break-words">{item.productName}</p>
+                          <p className="text-[11px] text-muted-foreground font-mono tabular-nums mt-0.5">
+                            {formatQty(Number(item.qty ?? item.quantity ?? 0))} &times; {formatKES(item.unitPrice)}
+                          </p>
+                        </div>
+                        <div className="text-xs text-right font-bold font-mono text-primary whitespace-nowrap shrink-0">
+                          {formatKES(item.totalPrice ?? item.total)}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  {items.map((item: any, i: number) => (
-                    <div key={i} className={cn("grid grid-cols-[1fr_32px_minmax(90px,auto)_minmax(90px,auto)] items-center", i > 0 && "border-t border-border/50")}>
-                      <div className="px-3 py-2.5 text-xs font-medium truncate">{item.productName}</div>
-                      <div className="px-1 py-2.5 text-xs text-right text-muted-foreground font-mono tabular-nums">{formatQty(Number(item.qty ?? item.quantity ?? 0))}</div>
-                      <div className="px-2 py-2.5 text-xs text-right text-muted-foreground font-mono whitespace-nowrap">{formatKES(item.unitPrice)}</div>
-                      <div className="px-3 py-2.5 text-xs text-right font-bold font-mono text-primary whitespace-nowrap">{formatKES(item.totalPrice ?? item.total)}</div>
+                  <div className="hidden sm:block">
+                    <div className="grid grid-cols-[1fr_32px_minmax(90px,auto)_minmax(90px,auto)] bg-muted/50 border-b border-border">
+                      <div className="px-3 py-2 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Product</div>
+                      <div className="px-1 py-2 text-[9px] font-bold uppercase tracking-wider text-muted-foreground text-right">Qty</div>
+                      <div className="px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-muted-foreground text-right">Unit</div>
+                      <div className="px-3 py-2 text-[9px] font-bold uppercase tracking-wider text-muted-foreground text-right">Total</div>
                     </div>
-                  ))}
+                    {items.map((item: any, i: number) => (
+                      <div key={i} className={cn("grid grid-cols-[1fr_32px_minmax(90px,auto)_minmax(90px,auto)] items-center", i > 0 && "border-t border-border/50")}>
+                        <div className="px-3 py-2.5 text-xs font-medium truncate">{item.productName}</div>
+                        <div className="px-1 py-2.5 text-xs text-right text-muted-foreground font-mono tabular-nums">{formatQty(Number(item.qty ?? item.quantity ?? 0))}</div>
+                        <div className="px-2 py-2.5 text-xs text-right text-muted-foreground font-mono whitespace-nowrap">{formatKES(item.unitPrice)}</div>
+                        <div className="px-3 py-2.5 text-xs text-right font-bold font-mono text-primary whitespace-nowrap">{formatKES(item.totalPrice ?? item.total)}</div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
                 <div className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-primary/10 border border-primary/20">
                   <span className="text-xs font-bold">Total</span>

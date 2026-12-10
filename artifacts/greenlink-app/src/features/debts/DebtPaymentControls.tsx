@@ -365,17 +365,17 @@ export function PaymentDialog({ debt }: { debt: any }) {
               )}
             </div>
           )}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
             {quickAmounts.map((q) => (
               <Button
                 key={q.label}
                 variant="outline"
                 size="sm"
-                className="h-9 text-xs font-semibold"
+                className="h-auto min-h-9 min-w-0 flex-col gap-0.5 px-2 py-1.5 text-[11px] leading-tight font-semibold"
                 onClick={() => setAmount(q.value)}
               >
-                {q.label}
-                <span className="ml-1 text-[10px] text-muted-foreground font-mono">
+                <span className="truncate max-w-full">{q.label}</span>
+                <span className="text-[10px] text-muted-foreground font-mono truncate max-w-full">
                   {formatKES(Number(q.value))}
                 </span>
               </Button>
@@ -383,12 +383,12 @@ export function PaymentDialog({ debt }: { debt: any }) {
           </div>
         </div>
 
-        <DialogFooter className="mt-4">
-          <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+        <DialogFooter className="mt-4 gap-2">
+          <Button variant="ghost" className="w-full sm:w-auto" onClick={() => setOpen(false)}>Cancel</Button>
           <Button
             onClick={handlePayment}
             disabled={!amount || Number(amount) <= 0 || submitting}
-            className="px-8 min-w-[140px]"
+            className="w-full sm:w-auto px-8 sm:min-w-[140px]"
           >
             {submitting ? (
               <span className="flex items-center gap-2">
@@ -524,9 +524,9 @@ export function AddCreditDialog({ customerName, currentCredit }: { customerName:
             </div>
           )}
         </div>
-        <DialogFooter className="mt-4">
-          <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button onClick={handleAdd} disabled={entered <= 0 || submitting} className="px-8 min-w-[140px]">
+        <DialogFooter className="mt-4 gap-2">
+          <Button variant="ghost" className="w-full sm:w-auto" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button onClick={handleAdd} disabled={entered <= 0 || submitting} className="w-full sm:w-auto px-8 sm:min-w-[140px]">
             Add credit
           </Button>
         </DialogFooter>
