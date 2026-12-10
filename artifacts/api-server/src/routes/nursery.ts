@@ -5,10 +5,17 @@ import { requireAuth } from "../middleware/auth";
 import { CK, kvDel } from "../lib/cache";
 import {
   INITIAL_SWEEP_SOURCE_KEY,
+  buildAtomicDeltaNurseryTotalsStatement,
   buildCreditOwnerStatements,
   buildDebitOwnerAdjustmentStatements,
+  buildSyncNurseryShopTotalsStatement,
   computeCollectedPlantTotals,
+  ensureFreshNurseryShopTotalsRow,
+  getAuthoritativeNurserySyncConfig,
+  getCachedCollectedPlantTotals,
   getNurserySyncConfig,
+  invalidateNurseryTotalsCache,
+  reconcileNurseryShopTotals,
   runCollectedPlantSweep,
   saveNurserySyncConfig,
 } from "../lib/nursery-sync";
@@ -161,7 +168,12 @@ async function buildSupplierProceedsStatements(
 }
 
 async function invalidateDebtViews(bindings: AppEnv["Bindings"], shopId: string) {
-  await kvDel(bindings.SESSIONS, CK.debts(shopId), CK.dashboard(shopId, new Date().toISOString().slice(0, 10)));
+  await kvDel(
+    bindings.SESSIONS,
+    CK.debts(shopId),
+    CK.dashboard(shopId, new Date().toISOString().slice(0, 10)),
+    CK.nurseryTotals(shopId),
+  );
 }
 
 function validDate(value: string): boolean {
@@ -174,7 +186,7 @@ nurseryRouter.get("/nursery/auto-sync", requireAuth, async (c) => {
   const shopId = c.get("session").shopId;
   const [config, totals] = await Promise.all([
     getNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId),
-    computeCollectedPlantTotals(c.env.DB, shopId),
+    getCachedCollectedPlantTotals(c.env.DB, shopId, c.env.SESSIONS),
   ]);
   return c.json({ config, totals });
 });
@@ -242,11 +254,27 @@ nurseryRouter.post("/nursery/auto-sync/sweep", requireAuth, async (c) => {
     sourceKey,
   });
   const [config, totals] = await Promise.all([
-    getNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId),
+    getAuthoritativeNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId),
     computeCollectedPlantTotals(c.env.DB, shopId),
   ]);
   return c.json({ sweep, config, totals });
 });
+
+nurseryRouter.post("/nursery/auto-sync/reconcile", requireAuth, async (c) => {
+  const session = c.get("session");
+  if (session.role !== "owner") {
+    return c.json({ error: "Owner access required to reconcile nursery totals." }, 403);
+  }
+  const result = await reconcileNurseryShopTotals(c.env.DB, c.env.SESSIONS, session.shopId);
+  return c.json({ ok: true, ...result });
+});
+
+type SupplierCustomer = {
+  id: string | null;
+  name: string;
+  phone: string;
+  outstandingDebtCents: number;
+};
 
 nurseryRouter.get("/nursery/supplier-customers", requireAuth, async (c) => {
   const shopId = c.get("session").shopId;
@@ -775,6 +803,9 @@ nurseryRouter.post("/nursery/entries/batch", requireAuth, async (c) => {
 
   const now = new Date().toISOString();
   const customerKey = customerName.toLocaleLowerCase().replace(/\s+/g, " ");
+  const hasSupplierSales = newItems.some((item) => Boolean(item.sourceSupplierId?.trim()));
+  const totalsState = await ensureFreshNurseryShopTotalsRow(c.env.DB, shopId);
+  const useAtomicTotalsDelta = !hasSupplierSales && totalsState.ready;
   const statements = [] as D1PreparedStatement[];
   const supplierSales: SupplierSaleForPosting[] = [];
   if (customerName) {
@@ -869,6 +900,18 @@ nurseryRouter.post("/nursery/entries/batch", requireAuth, async (c) => {
       supplierSales.push({ entryId: sale.id, supplierId: sourceSupplierId, varietyName: variety.name, quantity, totalAmountCents });
     }
 
+    if (useAtomicTotalsDelta) {
+      statements.push(
+        buildAtomicDeltaNurseryTotalsStatement(c.env.DB, {
+          shopId,
+          deltaCollectedTillCents: paymentMethod !== "credit" ? totalAmountCents : 0,
+          deltaCreditSalesCents: paymentMethod === "credit" ? totalAmountCents : 0,
+          onlyIfMissingRequestId: requestId,
+          now,
+        }),
+      );
+    }
+
     statements.push(c.env.DB.prepare(
       "INSERT OR IGNORE INTO nursery_entry_requests (id, shop_id, created_at, debt_id) VALUES (?, ?, ?, ?)"
     ).bind(requestId, shopId, now, debtId));
@@ -884,8 +927,9 @@ nurseryRouter.post("/nursery/entries/batch", requireAuth, async (c) => {
     0,
   );
   let autoSyncApplied = false;
+  let builtAutoSync: Awaited<ReturnType<typeof buildCreditOwnerStatements>> | null = null;
   if (autoSyncGrossCents > 0) {
-    const syncConfig = await getNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId);
+    const syncConfig = await getAuthoritativeNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId);
     if (syncConfig.enabled) {
       const varietySummary = autoSyncItems
         .slice(0, 2)
@@ -907,10 +951,33 @@ nurseryRouter.post("/nursery/entries/batch", requireAuth, async (c) => {
       if (built.statements.length > 0) {
         statements.push(...built.statements);
         autoSyncApplied = true;
+        builtAutoSync = built;
       }
     }
   }
 
+  if (useAtomicTotalsDelta) {
+    if (
+      builtAutoSync &&
+      (builtAutoSync.settledNetCents !== 0 ||
+        builtAutoSync.settledGrossCents !== 0 ||
+        builtAutoSync.settlementCount !== 0 ||
+        builtAutoSync.paidCreditDebtDeltaCents !== 0)
+    ) {
+      statements.push(
+        buildAtomicDeltaNurseryTotalsStatement(c.env.DB, {
+          shopId,
+          deltaPaidCreditDebtCents: builtAutoSync.paidCreditDebtDeltaCents,
+          deltaSettledNetCents: builtAutoSync.settledNetCents,
+          deltaSettledGrossCents: builtAutoSync.settledGrossCents,
+          deltaSettlementCount: builtAutoSync.settlementCount,
+          now,
+        }),
+      );
+    }
+  } else {
+    statements.push(buildSyncNurseryShopTotalsStatement(c.env.DB, shopId, now));
+  }
   try {
     await c.env.DB.batch(statements);
   } catch (error) {
@@ -919,6 +986,7 @@ nurseryRouter.post("/nursery/entries/batch", requireAuth, async (c) => {
     }
     throw error;
   }
+  await invalidateNurseryTotalsCache(c.env.SESSIONS, shopId);
   if (supplierSales.length || autoSyncApplied || paymentMethod === "credit") {
     await invalidateDebtViews(c.env, shopId);
   }
@@ -1030,13 +1098,11 @@ nurseryRouter.post("/nursery/entries", requireAuth, async (c) => {
   ).bind(entryId, requestId, shopId, businessDate, variety.id, variety.name,
     customerName, customerPhone, quantity, unitPriceCents, totalCents, paymentMethod, debtId, transactionId, now, requestId, shopId));
 
-  statements.push(c.env.DB.prepare(
-    "INSERT OR IGNORE INTO nursery_entry_requests (id, shop_id, created_at, debt_id) VALUES (?, ?, ?, ?)"
-  ).bind(requestId, shopId, now, debtId));
-
+  const totalsState = await ensureFreshNurseryShopTotalsRow(c.env.DB, shopId);
   let autoSyncApplied = false;
+  let builtAutoSync: Awaited<ReturnType<typeof buildCreditOwnerStatements>> | null = null;
   if (paymentMethod !== "credit" && totalCents > 0) {
-    const syncConfig = await getNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId);
+    const syncConfig = await getAuthoritativeNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId);
     if (syncConfig.enabled) {
       const built = await buildCreditOwnerStatements({
         d1: c.env.DB,
@@ -1053,11 +1119,35 @@ nurseryRouter.post("/nursery/entries", requireAuth, async (c) => {
       if (built.statements.length > 0) {
         statements.push(...built.statements);
         autoSyncApplied = true;
+        builtAutoSync = built;
       }
     }
   }
 
+  if (totalsState.ready) {
+    statements.push(
+      buildAtomicDeltaNurseryTotalsStatement(c.env.DB, {
+        shopId,
+        deltaCollectedTillCents: paymentMethod !== "credit" ? totalCents : 0,
+        deltaCreditSalesCents: paymentMethod === "credit" ? totalCents : 0,
+        deltaPaidCreditDebtCents: builtAutoSync?.paidCreditDebtDeltaCents ?? 0,
+        deltaSettledNetCents: builtAutoSync?.settledNetCents ?? 0,
+        deltaSettledGrossCents: builtAutoSync?.settledGrossCents ?? 0,
+        deltaSettlementCount: builtAutoSync?.settlementCount ?? 0,
+        onlyIfMissingRequestId: requestId,
+        now,
+      }),
+    );
+  }
+  statements.push(c.env.DB.prepare(
+    "INSERT OR IGNORE INTO nursery_entry_requests (id, shop_id, created_at, debt_id) VALUES (?, ?, ?, ?)"
+  ).bind(requestId, shopId, now, debtId));
+
+  if (!totalsState.ready) {
+    statements.push(buildSyncNurseryShopTotalsStatement(c.env.DB, shopId, now));
+  }
   await c.env.DB.batch(statements);
+  await invalidateNurseryTotalsCache(c.env.SESSIONS, shopId);
   if (debtId || autoSyncApplied) await invalidateDebtViews(c.env, shopId);
   const saved = await c.env.DB.prepare(
     "SELECT debt_id AS debtId FROM nursery_entry_requests WHERE id = ? AND shop_id = ?"
@@ -1203,10 +1293,17 @@ nurseryRouter.patch("/nursery/entries/:id", requireAuth, async (c) => {
 
   const oldCollectedCents = old.paymentMethod !== "credit" ? old.totalAmountCents : 0;
   const newCollectedCents = paymentMethod !== "credit" ? totalAmountCents : 0;
+  const oldCreditCents = old.paymentMethod === "credit" ? old.totalAmountCents : 0;
+  const newCreditCents = paymentMethod === "credit" ? totalAmountCents : 0;
   const deltaCollectedCents = newCollectedCents - oldCollectedCents;
+  const deltaCreditCents = newCreditCents - oldCreditCents;
   let syncTouchedDebts = Boolean(old.debtId || linkedDebtId);
+  let deltaSettledNetCents = 0;
+  let deltaSettledGrossCents = 0;
+  let deltaSettlementCount = 0;
+  let deltaPaidCreditDebtCents = 0;
   if (deltaCollectedCents !== 0) {
-    const syncConfig = await getNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId);
+    const syncConfig = await getAuthoritativeNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId);
     if (syncConfig.enabled) {
       if (deltaCollectedCents > 0) {
         const built = await buildCreditOwnerStatements({
@@ -1222,6 +1319,10 @@ nurseryRouter.patch("/nursery/entries/:id", requireAuth, async (c) => {
           now,
         });
         statements.push(...built.statements);
+        deltaSettledNetCents = built.settledNetCents;
+        deltaSettledGrossCents = built.settledGrossCents;
+        deltaSettlementCount = built.settlementCount;
+        deltaPaidCreditDebtCents = built.paidCreditDebtDeltaCents;
         syncTouchedDebts = true;
       } else {
         const adj = await buildDebitOwnerAdjustmentStatements({
@@ -1239,12 +1340,41 @@ nurseryRouter.patch("/nursery/entries/:id", requireAuth, async (c) => {
           return c.json({ error: adj.error }, 409);
         }
         statements.push(...adj.statements);
+        deltaSettledNetCents = adj.settledNetCents;
+        deltaSettledGrossCents = adj.settledGrossCents;
         syncTouchedDebts = true;
       }
     }
   }
 
+  if (
+    deltaCollectedCents !== 0 ||
+    deltaCreditCents !== 0 ||
+    deltaPaidCreditDebtCents !== 0 ||
+    deltaSettledNetCents !== 0 ||
+    deltaSettledGrossCents !== 0 ||
+    deltaSettlementCount !== 0
+  ) {
+    const totalsState = await ensureFreshNurseryShopTotalsRow(c.env.DB, shopId);
+    if (totalsState.ready) {
+      statements.push(
+        buildAtomicDeltaNurseryTotalsStatement(c.env.DB, {
+          shopId,
+          deltaCollectedTillCents: deltaCollectedCents,
+          deltaCreditSalesCents: deltaCreditCents,
+          deltaPaidCreditDebtCents,
+          deltaSettledNetCents,
+          deltaSettledGrossCents,
+          deltaSettlementCount,
+          now,
+        }),
+      );
+    } else {
+      statements.push(buildSyncNurseryShopTotalsStatement(c.env.DB, shopId, now));
+    }
+  }
   await c.env.DB.batch(statements);
+  await invalidateNurseryTotalsCache(c.env.SESSIONS, shopId);
   if (syncTouchedDebts) await invalidateDebtViews(c.env, shopId);
   return c.json({ ok: true, id, businessDate, varietyId: variety.id, varietyName: variety.name, customerName, customerPhone, quantity, unitPriceCents, totalAmountCents, paymentMethod, debtId: linkedDebtId, createdAt: old.createdAt });
 });
@@ -1278,8 +1408,10 @@ nurseryRouter.delete("/nursery/entries/:id", requireAuth, async (c) => {
     statements.push(c.env.DB.prepare("UPDATE nursery_entry_requests SET debt_id = NULL WHERE id = ? AND shop_id = ?").bind(old.requestId, shopId));
   }
   let syncTouchedDebts = Boolean(old.debtId);
+  let deltaSettledNetCents = 0;
+  let deltaSettledGrossCents = 0;
   if (old.paymentMethod !== "credit" && old.totalAmountCents > 0) {
-    const syncConfig = await getNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId);
+    const syncConfig = await getAuthoritativeNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId);
     if (syncConfig.enabled) {
       const adj = await buildDebitOwnerAdjustmentStatements({
         d1: c.env.DB,
@@ -1296,10 +1428,28 @@ nurseryRouter.delete("/nursery/entries/:id", requireAuth, async (c) => {
         return c.json({ error: adj.error }, 409);
       }
       statements.push(...adj.statements);
+      deltaSettledNetCents = adj.settledNetCents;
+      deltaSettledGrossCents = adj.settledGrossCents;
       syncTouchedDebts = true;
     }
   }
+  const totalsState = await ensureFreshNurseryShopTotalsRow(c.env.DB, shopId);
+  if (totalsState.ready) {
+    statements.push(
+      buildAtomicDeltaNurseryTotalsStatement(c.env.DB, {
+        shopId,
+        deltaCollectedTillCents: old.paymentMethod !== "credit" ? -old.totalAmountCents : 0,
+        deltaCreditSalesCents: old.paymentMethod === "credit" ? -old.totalAmountCents : 0,
+        deltaSettledNetCents,
+        deltaSettledGrossCents,
+        now,
+      }),
+    );
+  } else {
+    statements.push(buildSyncNurseryShopTotalsStatement(c.env.DB, shopId, now));
+  }
   await c.env.DB.batch(statements);
+  await invalidateNurseryTotalsCache(c.env.SESSIONS, shopId);
   if (syncTouchedDebts) await invalidateDebtViews(c.env, shopId);
   return c.json({ ok: true, deleted: true });
 });

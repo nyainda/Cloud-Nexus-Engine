@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatKES } from "@/lib/format";
 import { NurseryDebtSettlementDialog } from "@/components/NurseryDebtSettlementDialog";
 import {
+  NURSERY_SETTLEMENT_STATE_QUERY_KEY,
   computeNurseryProjection,
   loadNurserySettlementState,
   type NurserySettlementMetrics,
@@ -93,13 +94,7 @@ export default function Reports() {
   const shopDebts = (shopDebtsData as any[]) || [];
 
   const { data: nurserySettlementMetrics } = useQuery<NurserySettlementMetrics>({
-    queryKey: [
-      "nursery-settlement-state",
-      shopId,
-      "analytics-summary",
-      shopDebts.length,
-      shopDebts.reduce((s, d) => s + Number(d?.balance || 0), 0),
-    ],
+    queryKey: NURSERY_SETTLEMENT_STATE_QUERY_KEY(shopId),
     queryFn: () =>
       loadNurserySettlementState({
         qc,

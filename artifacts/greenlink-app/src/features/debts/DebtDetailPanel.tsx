@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toTitleCase } from "@/components/customer-autocomplete";
 import {
   formatPlantSettlementNoteDisplay,
+  invalidateNurserySettlementQueries,
   parsePlantSettlementPayment,
 } from "@/lib/nursery-settlement";
 import { formatKES, formatQty } from "@/lib/format";
@@ -93,8 +94,10 @@ export function DebtDetailPanel({
     payments.filter((p: any) => p.paymentType === "reversal" && p.reversalOfId).map((p: any) => p.reversalOfId),
   );
   const refreshDebt = () => {
-    qc.invalidateQueries({ queryKey: getListDebtsQueryKey({ shopId: localStorage.getItem("greenlink_shopId") || "" }) });
+    const shopId = localStorage.getItem("greenlink_shopId") || "";
+    qc.invalidateQueries({ queryKey: getListDebtsQueryKey({ shopId }) });
     qc.invalidateQueries({ queryKey: getGetDebtQueryKey(debt.id) });
+    void invalidateNurserySettlementQueries(qc, shopId);
   };
 
   return (

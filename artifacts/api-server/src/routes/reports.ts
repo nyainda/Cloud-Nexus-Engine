@@ -87,7 +87,7 @@ reportsRouter.get("/reports/dashboard", requireAuth, async (c) => {
       sql`sale_id IN (SELECT id FROM sales WHERE is_deleted = 0 AND created_at >= ${startOfDay} AND created_at <= ${endOfDay}${shopId ? sql` AND shop_id = ${shopId}` : sql``})`,
     ).groupBy(saleItems.productId, saleItems.productName).all(),
     db.select({ total: sql<number>`COALESCE(SUM(amount), 0)` }).from(debtPayments).where(
-      sql`paid_at >= ${startOfDay} AND paid_at <= ${endOfDay}${shopId ? sql` AND debt_id IN (SELECT id FROM debts WHERE shop_id = ${shopId})` : sql``}`,
+      sql`paid_at >= ${startOfDay} AND paid_at <= ${endOfDay}${shopId ? sql` AND EXISTS (SELECT 1 FROM debts d WHERE d.id = ${debtPayments.debtId} AND d.shop_id = ${shopId})` : sql``}`,
     ).get(),
   ]);
 
@@ -188,7 +188,7 @@ reportsRouter.get("/reports/range", requireAuth, async (c) => {
       ),
     ).groupBy(sql`substr(${sales.createdAt}, 1, 10)`).orderBy(sql`substr(${sales.createdAt}, 1, 10)`).all(),
     db.select({ total: sql<number>`COALESCE(SUM(amount), 0)` }).from(debtPayments).where(
-      sql`paid_at >= ${fromTs} AND paid_at <= ${toTs}${shopId ? sql` AND debt_id IN (SELECT id FROM debts WHERE shop_id = ${shopId})` : sql``}`,
+      sql`paid_at >= ${fromTs} AND paid_at <= ${toTs}${shopId ? sql` AND EXISTS (SELECT 1 FROM debts d WHERE d.id = ${debtPayments.debtId} AND d.shop_id = ${shopId})` : sql``}`,
     ).get(),
   ]);
 

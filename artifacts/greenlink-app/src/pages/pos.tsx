@@ -26,6 +26,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { cn } from "@/lib/utils";
 import { toTitleCase } from "@/components/customer-autocomplete";
 import { isWeighedUnit, getCategoryTone } from "@/lib/product-utils";
+import { invalidateNurserySettlementQueries } from "@/lib/nursery-settlement";
 import {
   CART_DRAFT_KEY,
   AUTO_PRINT_KEY,
@@ -484,7 +485,7 @@ export default function POS() {
             qc.invalidateQueries({ queryKey: getListDebtsQueryKey() });
             qc.invalidateQueries({ queryKey: ["/api/crm"] });
             qc.invalidateQueries({ queryKey: ["/api/crm/profile", shopId] });
-            qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] });
+            void invalidateNurserySettlementQueries(qc, shopId);
           }
           void syncProductsDelta(qc, shopId);
           qc.invalidateQueries({ queryKey: getListInventoryMovementsQueryKey() });
