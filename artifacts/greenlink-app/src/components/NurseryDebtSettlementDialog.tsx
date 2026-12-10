@@ -13,11 +13,13 @@ import { Label } from "@/components/ui/label";
 import { formatKES } from "@/lib/format";
 import { toTitleCase } from "@/components/customer-autocomplete";
 import {
+  NURSERY_SETTLEMENT_STATE_QUERY_KEY,
   addShopNurseryPayout,
   applyPlantSalesToCustomerDebts,
   buildOldestFirstPreview,
   computeNurseryProjection,
   findMatchingSupplier,
+  invalidateNurserySettlementQueries,
   linkCustomerToNurserySupplier,
   loadNurserySettlementState,
   normalizeCustomerKey,
@@ -194,25 +196,17 @@ export function NurseryDebtSettlementDialog({
   }, [open, initialCustomerName, initialTab]);
 
   const stateQuery = useQuery<NurserySettlementMetrics>({
-    queryKey: [
-      "nursery-settlement-state",
-      shopId,
-      activeCustomer?.name ?? "",
-      allDebts.length,
-      allDebts.reduce((s, d) => s + Number(d.balance || 0), 0),
-    ],
+    queryKey: NURSERY_SETTLEMENT_STATE_QUERY_KEY(shopId),
     queryFn: () =>
       loadNurserySettlementState({
         qc,
         shopId,
         shopName,
-        customerName: activeCustomer?.name ?? "",
-        customerPhone: activeCustomer?.phone ?? "",
         allDebts,
         suppliers: externalSuppliers,
       }),
     enabled: open && !!shopId,
-    staleTime: 10_000,
+    staleTime: 120_000,
   });
 
   const metrics = stateQuery.data;
@@ -327,8 +321,7 @@ export function NurseryDebtSettlementDialog({
         suppliers: metrics.suppliers,
       });
       toast.success(`${toTitleCase(activeCustomer.name)} linked as nursery supplier!`);
-      await stateQuery.refetch();
-      await qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] });
+      await invalidateNurserySettlementQueries(qc, shopId);
     } catch (err: any) {
       toast.error(err?.message || "Could not link customer to nursery supplier");
     } finally {
@@ -338,12 +331,9 @@ export function NurseryDebtSettlementDialog({
 
   const invalidateFinancialViews = async () => {
     await Promise.all([
-      qc.invalidateQueries({ queryKey: getListDebtsQueryKey({ shopId }) }),
-      qc.invalidateQueries({ queryKey: getListDebtsQueryKey() }),
-      qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] }),
+      invalidateNurserySettlementQueries(qc, shopId, { includeDebts: true }),
       qc.invalidateQueries({ queryKey: ["/api/crm"] }),
       qc.invalidateQueries({ queryKey: ["/api/crm/profile", shopId] }),
-      qc.invalidateQueries({ queryKey: ["/api/nursery/suppliers", shopId] }),
     ]);
   };
 
@@ -371,7 +361,6 @@ export function NurseryDebtSettlementDialog({
         sweepRemaining: true,
       });
       await invalidateFinancialViews();
-      await stateQuery.refetch();
       onSettled?.();
       const sweptAmt = roundMoney(Number(res?.sweep?.sweptNetCents ?? 0) / 100);
       if (nextEnabled) {
@@ -400,7 +389,6 @@ export function NurseryDebtSettlementDialog({
     try {
       const res = await triggerNurseryAutoSyncSweep("manual");
       await invalidateFinancialViews();
-      await stateQuery.refetch();
       onSettled?.();
       const net = roundMoney(Number(res?.sweep?.sweptNetCents ?? 0) / 100);
       toast.success(
@@ -487,13 +475,12 @@ export function NurseryDebtSettlementDialog({
         });
         setPayoutRef("");
         setPayoutNote("");
-        await qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] });
+        await invalidateNurserySettlementQueries(qc, shopId);
         toast.success(
           `Recorded ${payoutMethod === "mpesa" ? "M-Pesa" : "Cash"} payout of ${formatKES(effectiveApplyAmount)} to ${toTitleCase(activeCustomer.name)}.`,
         );
       }
 
-      await stateQuery.refetch();
       onSettled?.();
     } catch (err: any) {
       toast.error(err?.message || "Could not complete plant proceeds settlement");
@@ -505,8 +492,7 @@ export function NurseryDebtSettlementDialog({
   const handleDeletePayout = async (payoutId: string) => {
     removeShopNurseryPayout(shopId, payoutId);
     toast.success("Payout entry removed — available plant balance restored.");
-    await qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] });
-    await stateQuery.refetch();
+    await invalidateNurserySettlementQueries(qc, shopId);
     onSettled?.();
   };
 

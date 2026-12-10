@@ -7,8 +7,11 @@ import {
   INITIAL_SWEEP_SOURCE_KEY,
   buildCreditOwnerStatements,
   buildDebitOwnerAdjustmentStatements,
+  buildSyncNurseryShopTotalsStatement,
   computeCollectedPlantTotals,
   getNurserySyncConfig,
+  invalidateNurseryTotalsCache,
+  reconcileNurseryShopTotals,
   runCollectedPlantSweep,
   saveNurserySyncConfig,
 } from "../lib/nursery-sync";
@@ -161,7 +164,12 @@ async function buildSupplierProceedsStatements(
 }
 
 async function invalidateDebtViews(bindings: AppEnv["Bindings"], shopId: string) {
-  await kvDel(bindings.SESSIONS, CK.debts(shopId), CK.dashboard(shopId, new Date().toISOString().slice(0, 10)));
+  await kvDel(
+    bindings.SESSIONS,
+    CK.debts(shopId),
+    CK.dashboard(shopId, new Date().toISOString().slice(0, 10)),
+    CK.nurseryTotals(shopId),
+  );
 }
 
 function validDate(value: string): boolean {
@@ -174,7 +182,7 @@ nurseryRouter.get("/nursery/auto-sync", requireAuth, async (c) => {
   const shopId = c.get("session").shopId;
   const [config, totals] = await Promise.all([
     getNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId),
-    computeCollectedPlantTotals(c.env.DB, shopId),
+    computeCollectedPlantTotals(c.env.DB, shopId, c.env.SESSIONS),
   ]);
   return c.json({ config, totals });
 });
@@ -219,7 +227,7 @@ nurseryRouter.put("/nursery/auto-sync", requireAuth, async (c) => {
       sourceKey: `enable-sweep:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`,
     });
   }
-  const totals = await computeCollectedPlantTotals(c.env.DB, shopId);
+  const totals = await computeCollectedPlantTotals(c.env.DB, shopId, c.env.SESSIONS);
   return c.json({ config, totals, sweep });
 });
 
@@ -243,9 +251,18 @@ nurseryRouter.post("/nursery/auto-sync/sweep", requireAuth, async (c) => {
   });
   const [config, totals] = await Promise.all([
     getNurserySyncConfig(c.env.DB, c.env.SESSIONS, shopId),
-    computeCollectedPlantTotals(c.env.DB, shopId),
+    computeCollectedPlantTotals(c.env.DB, shopId, c.env.SESSIONS),
   ]);
   return c.json({ sweep, config, totals });
+});
+
+nurseryRouter.post("/nursery/auto-sync/reconcile", requireAuth, async (c) => {
+  const session = c.get("session");
+  if (session.role !== "owner") {
+    return c.json({ error: "Owner access required to reconcile nursery totals." }, 403);
+  }
+  const result = await reconcileNurseryShopTotals(c.env.DB, c.env.SESSIONS, session.shopId);
+  return c.json({ ok: true, ...result });
 });
 
 nurseryRouter.get("/nursery/supplier-customers", requireAuth, async (c) => {
@@ -911,6 +928,7 @@ nurseryRouter.post("/nursery/entries/batch", requireAuth, async (c) => {
     }
   }
 
+  statements.push(buildSyncNurseryShopTotalsStatement(c.env.DB, shopId, now));
   try {
     await c.env.DB.batch(statements);
   } catch (error) {
@@ -919,6 +937,7 @@ nurseryRouter.post("/nursery/entries/batch", requireAuth, async (c) => {
     }
     throw error;
   }
+  await invalidateNurseryTotalsCache(c.env.SESSIONS, shopId);
   if (supplierSales.length || autoSyncApplied || paymentMethod === "credit") {
     await invalidateDebtViews(c.env, shopId);
   }
@@ -1057,7 +1076,9 @@ nurseryRouter.post("/nursery/entries", requireAuth, async (c) => {
     }
   }
 
+  statements.push(buildSyncNurseryShopTotalsStatement(c.env.DB, shopId, now));
   await c.env.DB.batch(statements);
+  await invalidateNurseryTotalsCache(c.env.SESSIONS, shopId);
   if (debtId || autoSyncApplied) await invalidateDebtViews(c.env, shopId);
   const saved = await c.env.DB.prepare(
     "SELECT debt_id AS debtId FROM nursery_entry_requests WHERE id = ? AND shop_id = ?"
@@ -1244,7 +1265,9 @@ nurseryRouter.patch("/nursery/entries/:id", requireAuth, async (c) => {
     }
   }
 
+  statements.push(buildSyncNurseryShopTotalsStatement(c.env.DB, shopId, now));
   await c.env.DB.batch(statements);
+  await invalidateNurseryTotalsCache(c.env.SESSIONS, shopId);
   if (syncTouchedDebts) await invalidateDebtViews(c.env, shopId);
   return c.json({ ok: true, id, businessDate, varietyId: variety.id, varietyName: variety.name, customerName, customerPhone, quantity, unitPriceCents, totalAmountCents, paymentMethod, debtId: linkedDebtId, createdAt: old.createdAt });
 });
@@ -1299,7 +1322,9 @@ nurseryRouter.delete("/nursery/entries/:id", requireAuth, async (c) => {
       syncTouchedDebts = true;
     }
   }
+  statements.push(buildSyncNurseryShopTotalsStatement(c.env.DB, shopId, now));
   await c.env.DB.batch(statements);
+  await invalidateNurseryTotalsCache(c.env.SESSIONS, shopId);
   if (syncTouchedDebts) await invalidateDebtViews(c.env, shopId);
   return c.json({ ok: true, deleted: true });
 });

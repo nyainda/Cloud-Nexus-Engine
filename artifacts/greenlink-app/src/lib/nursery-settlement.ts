@@ -386,6 +386,31 @@ function localTodayIso(): string {
   return `${y}-${m}-${d}`;
 }
 
+export const NURSERY_AUTO_SYNC_QUERY_KEY = (shopId: string) => ["nursery-auto-sync", shopId] as const;
+export const NURSERY_SETTLEMENT_STATE_QUERY_KEY = (shopId: string) => ["nursery-settlement-state", shopId] as const;
+export const NURSERY_SETTLEMENT_PAYMENTS_QUERY_KEY = (shopId: string) => ["/api/debts/settlement-payments", shopId] as const;
+
+export function invalidateNurserySettlementQueries(
+  qc: QueryClient,
+  shopId: string,
+  options?: { includeDebts?: boolean },
+): Promise<unknown> {
+  const tasks: Promise<unknown>[] = [
+    qc.invalidateQueries({ queryKey: NURSERY_SETTLEMENT_STATE_QUERY_KEY(shopId) }),
+    qc.invalidateQueries({ queryKey: NURSERY_AUTO_SYNC_QUERY_KEY(shopId) }),
+    qc.invalidateQueries({ queryKey: NURSERY_SETTLEMENT_PAYMENTS_QUERY_KEY(shopId) }),
+    qc.invalidateQueries({ queryKey: ["/api/nursery/report", shopId, "all-time-settlement"] }),
+    qc.invalidateQueries({ queryKey: ["/api/nursery/suppliers", shopId] }),
+  ];
+  if (options?.includeDebts) {
+    tasks.push(
+      qc.invalidateQueries({ queryKey: getListDebtsQueryKey({ shopId }) }),
+      qc.invalidateQueries({ queryKey: getListDebtsQueryKey() }),
+    );
+  }
+  return Promise.allSettled(tasks);
+}
+
 /**
  * Loads live Nursery sales totals for the active shop, matched supplier metadata,
  * and D1 debt_payments tagged as plant settlements across shop debts.
@@ -402,7 +427,7 @@ export async function loadNurserySettlementState(params: {
   const { qc, shopId, shopName, customerName = "", customerPhone = "", allDebts } = params;
   const today = localTodayIso();
 
-  const [reportData, suppliersData, autoSyncData] = await Promise.all([
+  const [reportData, suppliersData, autoSyncData, bulkPaymentsRes] = await Promise.all([
     qc.fetchQuery({
       queryKey: ["/api/nursery/report", shopId, "all-time-settlement", today],
       queryFn: () =>
@@ -417,7 +442,7 @@ export async function loadNurserySettlementState(params: {
         }>(
           `/api/nursery/report?from=2020-01-01&to=${encodeURIComponent(today)}&businessDate=${encodeURIComponent(today)}&page=1&pageSize=1`,
         ),
-      staleTime: 30_000,
+      staleTime: 120_000,
     }),
     params.suppliers
       ? Promise.resolve({ rows: params.suppliers })
@@ -425,9 +450,31 @@ export async function loadNurserySettlementState(params: {
           queryKey: ["/api/nursery/suppliers", shopId],
           queryFn: () =>
             customFetch<{ rows: NurserySupplierSummary[] }>("/api/nursery/suppliers"),
-          staleTime: 30_000,
+          staleTime: 120_000,
         }),
-    fetchNurseryAutoSync(),
+    qc.fetchQuery({
+      queryKey: NURSERY_AUTO_SYNC_QUERY_KEY(shopId),
+      queryFn: fetchNurseryAutoSync,
+      staleTime: 120_000,
+    }),
+    _settlementEndpointUnsupported
+      ? Promise.resolve(null)
+      : qc
+          .fetchQuery({
+            queryKey: NURSERY_SETTLEMENT_PAYMENTS_QUERY_KEY(shopId),
+            queryFn: () =>
+              customFetch<{ payments?: any[] }>(
+                `/api/debts/settlement-payments?shopId=${encodeURIComponent(shopId)}`,
+              ),
+            staleTime: 120_000,
+          })
+          .catch((err: any) => {
+            if (err?.status === 404) {
+              _settlementEndpointUnsupported = true;
+              return null;
+            }
+            return { payments: [] };
+          }),
   ]);
 
   const suppliers = suppliersData.rows ?? [];
@@ -502,34 +549,22 @@ export async function loadNurserySettlementState(params: {
   };
 
   let fetchedBulkPayments = false;
-  if (!_settlementEndpointUnsupported) {
-    try {
-      const bulkRes = await customFetch<{ payments?: any[] }>(
-        `/api/debts/settlement-payments?shopId=${encodeURIComponent(shopId)}`,
-      );
-      if (Array.isArray(bulkRes?.payments)) {
-        fetchedBulkPayments = true;
-        for (const p of bulkRes.payments) {
-          pushSettledPayment({
-            debtId: String(p.debtId ?? ""),
-            paymentId: String(p.paymentId ?? p.id ?? ""),
-            customerName: String(p.customerName ?? ""),
-            customerPhone: String(p.customerPhone ?? ""),
-            amount: Number(p.amount ?? 0),
-            paidAt: String(p.paidAt ?? p.debtCreatedAt ?? ""),
-            recordedBy: String(p.recordedBy ?? "System"),
-            payment: p,
-          });
-        }
-      }
-    } catch (err: any) {
-      // Only fall back to legacy per-debt fan-out if worker doesn't serve the endpoint yet
-      if (err?.status === 404) {
-        _settlementEndpointUnsupported = true;
-      } else {
-        fetchedBulkPayments = true;
-      }
+  if (Array.isArray(bulkPaymentsRes?.payments)) {
+    fetchedBulkPayments = true;
+    for (const p of bulkPaymentsRes.payments) {
+      pushSettledPayment({
+        debtId: String(p.debtId ?? ""),
+        paymentId: String(p.paymentId ?? p.id ?? ""),
+        customerName: String(p.customerName ?? ""),
+        customerPhone: String(p.customerPhone ?? ""),
+        amount: Number(p.amount ?? 0),
+        paidAt: String(p.paidAt ?? p.debtCreatedAt ?? ""),
+        recordedBy: String(p.recordedBy ?? "System"),
+        payment: p,
+      });
     }
+  } else if (bulkPaymentsRes !== null) {
+    fetchedBulkPayments = true;
   }
 
   if (!fetchedBulkPayments) {
@@ -851,10 +886,9 @@ export async function applyPlantSalesToCustomerDebts(params: {
     await Promise.all([
       qc.invalidateQueries({ queryKey: exactDebtsKey }),
       qc.invalidateQueries({ queryKey: getListDebtsQueryKey() }),
-      qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] }),
+      invalidateNurserySettlementQueries(qc, shopId),
       qc.invalidateQueries({ queryKey: ["/api/crm"] }),
       qc.invalidateQueries({ queryKey: ["/api/crm/profile", shopId] }),
-      qc.invalidateQueries({ queryKey: ["/api/nursery/suppliers", shopId] }),
       ...customerDebts.map((d) =>
         qc.invalidateQueries({ queryKey: getGetDebtQueryKey(d.id) }),
       ),
@@ -913,10 +947,9 @@ export async function applyPlantSalesToCustomerDebts(params: {
     await Promise.all([
       qc.invalidateQueries({ queryKey: exactDebtsKey }),
       qc.invalidateQueries({ queryKey: getListDebtsQueryKey() }),
-      qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] }),
+      invalidateNurserySettlementQueries(qc, shopId),
       qc.invalidateQueries({ queryKey: ["/api/crm"] }),
       qc.invalidateQueries({ queryKey: ["/api/crm/profile", shopId] }),
-      qc.invalidateQueries({ queryKey: ["/api/nursery/suppliers", shopId] }),
       ...customerDebts.map((d) =>
         qc.invalidateQueries({ queryKey: getGetDebtQueryKey(d.id) }),
       ),

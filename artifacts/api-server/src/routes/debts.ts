@@ -18,8 +18,13 @@ import {
 import {
   buildCreditOwnerStatements,
   buildDebitOwnerAdjustmentStatements,
+  buildSyncNurseryShopTotalsStatement,
   getNurserySyncConfig,
+  invalidateNurseryTotalsCache,
   isNurseryCreditDebt,
+  isNurseryCreditDebtNote,
+  parsePlantNoteFeePct,
+  refreshNurseryShopTotals,
   resolveEffectiveCreditIdentities,
 } from "../lib/nursery-sync";
 import { chunk } from "../lib/chunk";
@@ -203,39 +208,50 @@ debtsRouter.get("/debts/settlement-payments", requireAuth, async (c) => {
   }
 
   const { results } = await c.env.DB.prepare(
-    `SELECT
-       dp.id AS paymentId,
-       dp.debt_id AS debtId,
+    `WITH plant_dp AS (
+       SELECT
+         dp.id AS paymentId,
+         dp.debt_id AS debtId,
+         dp.amount,
+         dp.recorded_by AS recordedBy,
+         dp.paid_at AS paidAt,
+         dp.payment_type AS paymentType,
+         dp.note
+       FROM debt_payments dp
+       WHERE dp.payment_type != 'reversal'
+         AND (
+           (dp.amount > 0 AND (
+             INSTR(LOWER(COALESCE(dp.note, '')), '[plant-settle:') > 0
+             OR (
+               TRIM(COALESCE(dp.recorded_by, '')) = 'Nursery'
+               AND INSTR(LOWER(COALESCE(dp.note, '')), 'nursery supplier') > 0
+             )
+           ))
+           OR INSTR(LOWER(COALESCE(dp.note, '')), '[plant-settle-adj:') > 0
+         )
+     )
+     SELECT
+       dp.paymentId,
+       dp.debtId,
        dp.amount,
-       dp.recorded_by AS recordedBy,
-       dp.paid_at AS paidAt,
-       dp.payment_type AS paymentType,
+       dp.recordedBy,
+       dp.paidAt,
+       dp.paymentType,
        dp.note,
        d.customer_name AS customerName,
        d.customer_phone AS customerPhone,
        d.created_at AS debtCreatedAt
-     FROM debt_payments dp
-     INNER JOIN debts d ON d.id = dp.debt_id
+     FROM plant_dp dp
+     CROSS JOIN debts d ON d.id = dp.debtId
      WHERE d.shop_id = ?
        AND d.status != 'cancelled'
-       AND dp.payment_type != 'reversal'
-       AND (
-         (dp.amount > 0 AND (
-           LOWER(COALESCE(dp.note, '')) LIKE '%[plant-settle:%'
-           OR (
-             TRIM(COALESCE(dp.recorded_by, '')) = 'Nursery'
-             AND LOWER(COALESCE(dp.note, '')) LIKE '%nursery supplier%'
-           )
-         ))
-         OR LOWER(COALESCE(dp.note, '')) LIKE '%[plant-settle-adj:%'
-       )
        AND NOT EXISTS (
          SELECT 1 FROM debt_payments rev
-         WHERE rev.debt_id = dp.debt_id
+         WHERE rev.debt_id = dp.debtId
            AND rev.payment_type = 'reversal'
-           AND rev.reversal_of_id = dp.id
+           AND rev.reversal_of_id = dp.paymentId
        )
-     ORDER BY COALESCE(dp.paid_at, d.created_at) DESC`,
+     ORDER BY COALESCE(dp.paidAt, d.created_at) DESC`,
   ).bind(shopId).all<{
     paymentId: string;
     debtId: string;
@@ -326,6 +342,9 @@ debtsRouter.post("/debts", requireAuth, async (c) => {
       : []),
   ]);
   const debt = await db.select().from(debts).where(eq(debts.id, id)).get();
+  if (isNurseryCreditDebtNote(body.notes) && creditApplied > 0) {
+    await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, body.shopId);
+  }
   const today = new Date().toISOString().slice(0, 10);
   await kvDel(c.env.SESSIONS, CK.debts(body.shopId), CK.dashboard(body.shopId, today));
   return c.json(debt!, 201);
@@ -505,6 +524,7 @@ debtsRouter.post("/debts/:debtId/transfer", requireAuth, requireOwner, async (c)
     receivingCustomerPhone: customerPhone,
   };
 
+  const sourceIsNursery = await isNurseryCreditDebt(c.env.DB, session.shopId, source);
   await db.batch([
     db.update(debts)
       .set({
@@ -547,6 +567,9 @@ debtsRouter.post("/debts/:debtId/transfer", requireAuth, requireOwner, async (c)
     }),
   ]);
 
+  if (sourceIsNursery) {
+    await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, session.shopId);
+  }
   await kvDel(c.env.SESSIONS, CK.debts(session.shopId));
   return c.json({
     sourceDebtId: debtId,
@@ -642,6 +665,7 @@ debtsRouter.patch("/debts/:debtId", requireAuth, async (c) => {
     };
   }
   if (Object.keys(patch).length === 0) return c.json({ error: "No fields to update" }, 400);
+  const wasNurseryDebt = await isNurseryCreditDebt(c.env.DB, debtRecord.shopId, debtRecord);
   await db.update(debts).set(patch).where(eq(debts.id, c.req.param("debtId")));
   const debt = await db
     .select()
@@ -668,6 +692,28 @@ debtsRouter.patch("/debts/:debtId", requireAuth, async (c) => {
       performedBy: session.userName ?? "Owner",
       createdAt: now,
     });
+  }
+  const hasPlantLinkedPay =
+    patch.status !== undefined
+      ? Boolean(
+          await c.env.DB.prepare(
+            `SELECT 1 AS found FROM debt_payments
+             WHERE debt_id = ? AND payment_type != 'reversal'
+               AND (
+                 (amount > 0 AND (
+                   INSTR(LOWER(COALESCE(note, '')), '[plant-settle:') > 0
+                   OR (TRIM(COALESCE(recorded_by, '')) = 'Nursery' AND INSTR(LOWER(COALESCE(note, '')), 'nursery supplier') > 0)
+                 ))
+                 OR INSTR(LOWER(COALESCE(note, '')), '[plant-settle-adj:') > 0
+               )
+             LIMIT 1`,
+          )
+            .bind(debt.id)
+            .first<{ found: number }>(),
+        )
+      : false;
+  if (wasNurseryDebt || isNurseryCreditDebtNote(debt.notes) || hasPlantLinkedPay) {
+    await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, debt.shopId);
   }
   const today = new Date().toISOString().slice(0, 10);
   await kvDel(c.env.SESSIONS, CK.debts(debtRecord.shopId), CK.dashboard(debtRecord.shopId, today));
@@ -891,65 +937,87 @@ debtsRouter.post("/debts/:debtId/payments", requireAuth, async (c) => {
     }
   }
 
-  // If this collected payment settled a Nursery seedling credit debt, auto-credit Mum's account.
-  if (!(body.note ?? "").includes("[plant-settle:") && !(body.note ?? "").includes("[plant-settle-adj:")) {
-    const syncLookup = await syncLookupPromise;
-    if (syncLookup.config.enabled) {
-      const ownerIdentity = {
-        customerName: syncLookup.config.ownerCustomerName,
-        customerPhone: syncLookup.config.ownerCustomerPhone,
-      };
-      const nurseryPayJobs: Array<{ paymentId: string; customerName: string; grossCents: number }> = [];
-      const directPaidCents = Math.round(
-        Math.min(amount, Math.max(0, Number(debtBefore.balance || 0))) * 100,
-      );
+  // If this collected payment settled a Nursery seedling credit debt, auto-credit Mum's account,
+  // and keep the per-shop `nursery_shop_totals` summary synchronized when nursery data changed.
+  const isPlantManualNote = parsePlantNoteFeePct(
+    body.note,
+    body.recordedBy ?? session.userName,
+  ).isPlantLinked;
+  let touchedNurseryTotals = isPlantManualNote;
+  const syncLookup = await syncLookupPromise;
+  const ownerIdentity = {
+    customerName: syncLookup.config.ownerCustomerName,
+    customerPhone: syncLookup.config.ownerCustomerPhone,
+  };
+  const nurseryPayJobs: Array<{ paymentId: string; customerName: string; grossCents: number }> = [];
+  const directPaidCents = Math.round(
+    Math.min(amount, Math.max(0, Number(debtBefore.balance || 0))) * 100,
+  );
+  if (directPaidCents > 0 && (await isNurseryCreditDebt(c.env.DB, debtBefore.shopId, debtBefore))) {
+    touchedNurseryTotals = true;
+    if (
+      syncLookup.config.enabled &&
+      !isPlantManualNote &&
+      !matchesCustomerIdentities(debtBefore, [ownerIdentity])
+    ) {
+      nurseryPayJobs.push({
+        paymentId: primaryPaymentId,
+        customerName: debtBefore.customerName,
+        grossCents: directPaidCents,
+      });
+    }
+  }
+  for (const item of sweptNurseryCredits) {
+    const sweptCents = Math.round(item.amount * 100);
+    if (sweptCents > 0 && (await isNurseryCreditDebt(c.env.DB, debtBefore.shopId, item.debt))) {
+      touchedNurseryTotals = true;
       if (
-        directPaidCents > 0 &&
-        !matchesCustomerIdentities(debtBefore, [ownerIdentity]) &&
-        (await isNurseryCreditDebt(c.env.DB, debtBefore.shopId, debtBefore))
+        syncLookup.config.enabled &&
+        !isPlantManualNote &&
+        !matchesCustomerIdentities(item.debt, [ownerIdentity])
       ) {
         nurseryPayJobs.push({
-          paymentId: primaryPaymentId,
-          customerName: debtBefore.customerName,
-          grossCents: directPaidCents,
+          paymentId: item.paymentId,
+          customerName: item.debt.customerName,
+          grossCents: sweptCents,
         });
-      }
-      for (const item of sweptNurseryCredits) {
-        const sweptCents = Math.round(item.amount * 100);
-        if (
-          sweptCents > 0 &&
-          !matchesCustomerIdentities(item.debt, [ownerIdentity]) &&
-          (await isNurseryCreditDebt(c.env.DB, debtBefore.shopId, item.debt))
-        ) {
-          nurseryPayJobs.push({
-            paymentId: item.paymentId,
-            customerName: item.debt.customerName,
-            grossCents: sweptCents,
-          });
-        }
-      }
-      for (const job of nurseryPayJobs) {
-        const built = await buildCreditOwnerStatements({
-          d1: c.env.DB,
-          db,
-          shopId: debtBefore.shopId,
-          config: syncLookup.config,
-          grossCents: job.grossCents,
-          sourceKey: `credit-debt-pay:${job.paymentId}`,
-          sourceType: "credit_debt_payment",
-          label: `Seedling credit paid — ${job.customerName}`,
-          recordedBy: "Nursery Auto-Sync",
-          now,
-        });
-        if (built.statements.length > 0) {
-          try {
-            await c.env.DB.batch(built.statements);
-          } catch (err) {
-            if (!String(err).toLowerCase().includes("unique")) throw err;
-          }
-        }
       }
     }
+  }
+
+  let syncedTotalsInBatch = false;
+  for (let i = 0; i < nurseryPayJobs.length; i++) {
+    const job = nurseryPayJobs[i]!;
+    const isLastJob = i === nurseryPayJobs.length - 1;
+    const built = await buildCreditOwnerStatements({
+      d1: c.env.DB,
+      db,
+      shopId: debtBefore.shopId,
+      config: syncLookup.config,
+      grossCents: job.grossCents,
+      sourceKey: `credit-debt-pay:${job.paymentId}`,
+      sourceType: "credit_debt_payment",
+      label: `Seedling credit paid — ${job.customerName}`,
+      recordedBy: "Nursery Auto-Sync",
+      now,
+    });
+    if (built.statements.length > 0) {
+      const batchStmts = isLastJob
+        ? [...built.statements, buildSyncNurseryShopTotalsStatement(c.env.DB, debtBefore.shopId, now)]
+        : built.statements;
+      try {
+        await c.env.DB.batch(batchStmts);
+        if (isLastJob) syncedTotalsInBatch = true;
+      } catch (err) {
+        if (!String(err).toLowerCase().includes("unique")) throw err;
+      }
+    }
+  }
+
+  if (touchedNurseryTotals && !syncedTotalsInBatch) {
+    await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, debtBefore.shopId);
+  } else if (syncedTotalsInBatch) {
+    await invalidateNurseryTotalsCache(c.env.SESSIONS, debtBefore.shopId);
   }
 
   const payment = await db
@@ -1071,46 +1139,71 @@ debtsRouter.post("/debts/customer-payment", requireAuth, async (c) => {
       .where(and(inArray(notifications.debtId, paidOffIds), eq(notifications.type, "debt_reminder")));
   }
 
-  // Forward collected payments on Nursery seedling credit debts to Mum's account when auto-sync is enabled.
-  if (
-    syncLookup.config.enabled &&
-    !(body.note ?? "").includes("[plant-settle:") &&
-    !(body.note ?? "").includes("[plant-settle-adj:")
-  ) {
-    const ownerIdentity = {
-      customerName: syncLookup.config.ownerCustomerName,
-      customerPhone: syncLookup.config.ownerCustomerPhone,
-    };
-    for (let i = 0; i < allocations.length; i++) {
-      const alloc = allocations[i]!;
-      const grossCents = Math.round(alloc.amount * 100);
+  // Forward collected payments on Nursery seedling credit debts to Mum's account when auto-sync is enabled,
+  // and keep the per-shop `nursery_shop_totals` summary synchronized when nursery data changed.
+  const isPlantManualNote = parsePlantNoteFeePct(
+    note,
+    body.recordedBy ?? session.userName,
+  ).isPlantLinked;
+  let touchedNurseryTotals = isPlantManualNote;
+  const ownerIdentity = {
+    customerName: syncLookup.config.ownerCustomerName,
+    customerPhone: syncLookup.config.ownerCustomerPhone,
+  };
+  const bulkNurseryPayJobs: Array<{ paymentId: string; customerName: string; grossCents: number }> = [];
+  for (let i = 0; i < allocations.length; i++) {
+    const alloc = allocations[i]!;
+    const grossCents = Math.round(alloc.amount * 100);
+    if (grossCents <= 0) continue;
+    if (await isNurseryCreditDebt(c.env.DB, body.shopId, alloc.debt)) {
+      touchedNurseryTotals = true;
       if (
-        grossCents <= 0 ||
-        matchesCustomerIdentities(alloc.debt, [ownerIdentity]) ||
-        !(await isNurseryCreditDebt(c.env.DB, body.shopId, alloc.debt))
+        syncLookup.config.enabled &&
+        !isPlantManualNote &&
+        !matchesCustomerIdentities(alloc.debt, [ownerIdentity])
       ) {
-        continue;
-      }
-      const built = await buildCreditOwnerStatements({
-        d1: c.env.DB,
-        db,
-        shopId: body.shopId,
-        config: syncLookup.config,
-        grossCents,
-        sourceKey: `credit-debt-pay:${paymentIds[i]!}`,
-        sourceType: "credit_debt_payment",
-        label: `Seedling credit paid — ${alloc.debt.customerName}`,
-        recordedBy: "Nursery Auto-Sync",
-        now,
-      });
-      if (built.statements.length > 0) {
-        try {
-          await c.env.DB.batch(built.statements);
-        } catch (err) {
-          if (!String(err).toLowerCase().includes("unique")) throw err;
-        }
+        bulkNurseryPayJobs.push({
+          paymentId: paymentIds[i]!,
+          customerName: alloc.debt.customerName,
+          grossCents,
+        });
       }
     }
+  }
+
+  let syncedTotalsInBatch = false;
+  for (let i = 0; i < bulkNurseryPayJobs.length; i++) {
+    const job = bulkNurseryPayJobs[i]!;
+    const isLastJob = i === bulkNurseryPayJobs.length - 1;
+    const built = await buildCreditOwnerStatements({
+      d1: c.env.DB,
+      db,
+      shopId: body.shopId,
+      config: syncLookup.config,
+      grossCents: job.grossCents,
+      sourceKey: `credit-debt-pay:${job.paymentId}`,
+      sourceType: "credit_debt_payment",
+      label: `Seedling credit paid — ${job.customerName}`,
+      recordedBy: "Nursery Auto-Sync",
+      now,
+    });
+    if (built.statements.length > 0) {
+      const batchStmts = isLastJob
+        ? [...built.statements, buildSyncNurseryShopTotalsStatement(c.env.DB, body.shopId, now)]
+        : built.statements;
+      try {
+        await c.env.DB.batch(batchStmts);
+        if (isLastJob) syncedTotalsInBatch = true;
+      } catch (err) {
+        if (!String(err).toLowerCase().includes("unique")) throw err;
+      }
+    }
+  }
+
+  if (touchedNurseryTotals && !syncedTotalsInBatch) {
+    await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, body.shopId);
+  } else if (syncedTotalsInBatch) {
+    await invalidateNurseryTotalsCache(c.env.SESSIONS, body.shopId);
   }
 
   await db.insert(auditLog).values({
@@ -1271,6 +1364,9 @@ debtsRouter.post("/debts/customer-credit", requireAuth, async (c) => {
     createdAt: now,
   });
 
+  if (parsePlantNoteFeePct(note, body.recordedBy ?? session.userName).isPlantLinked) {
+    await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, body.shopId);
+  }
   await kvDel(c.env.SESSIONS, CK.debts(body.shopId), CK.dashboard(body.shopId, now.slice(0, 10)));
 
   const updated = await db.select().from(debts).where(eq(debts.id, target.id)).get();
@@ -1350,54 +1446,77 @@ debtsRouter.post("/debts/:debtId/payments/:paymentId/reverse", requireAuth, requ
     }
   }
 
-  await db.insert(debtPayments).values({
-    id: reversalId,
-    debtId,
-    amount: -original.amount,
-    recordedBy: session.userName ?? "Owner",
-    paidAt: now,
-    paymentType: "reversal",
-    reversalOfId: original.id,
-    note: reason,
-  });
+  const touchesNurseryTotals =
+    parsePlantNoteFeePct(original.note, original.recordedBy).isPlantLinked ||
+    (await isNurseryCreditDebt(c.env.DB, debt.shopId, debt)) ||
+    Boolean(nurseryReverseAdj && nurseryReverseAdj.ok && nurseryReverseAdj.statements.length > 0);
 
-  // balance moves relative to its CURRENT value. Recomputing it from
-  // total - amount_paid would hand back credit the customer already spent
-  // (credit use only ever adjusts balance), e.g. when undoing a credit top-up.
-  await db.update(debts).set({
-    amountPaid: sql`MAX(0, amount_paid - ${original.amount})`,
-    balance: sql`balance + ${original.amount}`,
-    status: sql`CASE WHEN balance + ${original.amount} <= 0.005 THEN 'paid' WHEN MAX(0, amount_paid - ${original.amount}) = 0 THEN 'unpaid' ELSE 'partial' END`,
-    paidAt: sql`CASE WHEN balance + ${original.amount} <= 0.005 THEN paid_at ELSE NULL END`,
-  }).where(eq(debts.id, debtId));
+  // Atomically apply the reversal, balance restoration, audit entry, any
+  // nursery owner credit pullback, and materialized totals refresh together.
+  const reversalStatements: D1PreparedStatement[] = [
+    c.env.DB
+      .prepare(
+        `INSERT INTO debt_payments (id, debt_id, amount, recorded_by, paid_at, payment_type, reversal_of_id, note)
+         VALUES (?, ?, ?, ?, ?, 'reversal', ?, ?)`,
+      )
+      .bind(
+        reversalId,
+        debtId,
+        -original.amount,
+        session.userName ?? "Owner",
+        now,
+        original.id,
+        reason,
+      ),
+    c.env.DB
+      .prepare(
+        `UPDATE debts
+         SET amount_paid = MAX(0, amount_paid - ?1),
+             balance = balance + ?1,
+             status = CASE
+               WHEN balance + ?1 <= 0.005 THEN 'paid'
+               WHEN MAX(0, amount_paid - ?1) = 0 THEN 'unpaid'
+               ELSE 'partial'
+             END,
+             paid_at = CASE
+               WHEN balance + ?1 <= 0.005 THEN paid_at
+               ELSE NULL
+             END
+         WHERE id = ?2`,
+      )
+      .bind(original.amount, debtId),
+    c.env.DB
+      .prepare(
+        `INSERT INTO audit_log (id, shop_id, action, entity_type, entity_id, old_value_json, new_value_json, performed_by, created_at)
+         VALUES (?, ?, 'debt_payment_reversed', 'debt_payment', ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        debt.shopId,
+        original.id,
+        JSON.stringify({ amount: original.amount, debtId }),
+        JSON.stringify({ reversalId, reason }),
+        session.userName ?? "Owner",
+        now,
+      ),
+    ...(nurseryReverseAdj && nurseryReverseAdj.ok ? nurseryReverseAdj.statements : []),
+    ...(touchesNurseryTotals ? [buildSyncNurseryShopTotalsStatement(c.env.DB, debt.shopId, now)] : []),
+  ];
 
-  await db.insert(auditLog).values({
-    id: crypto.randomUUID(),
-    shopId: debt.shopId,
-    action: "debt_payment_reversed",
-    entityType: "debt_payment",
-    entityId: original.id,
-    oldValueJson: JSON.stringify({ amount: original.amount, debtId }),
-    newValueJson: JSON.stringify({ reversalId, reason }),
-    performedBy: session.userName ?? "Owner",
-    createdAt: now,
-  });
-
-  if (nurseryReverseAdj && nurseryReverseAdj.ok && nurseryReverseAdj.statements.length > 0) {
-    try {
-      await c.env.DB.batch(nurseryReverseAdj.statements);
-    } catch (err) {
-      if (!String(err).toLowerCase().includes("unique")) throw err;
-    }
-  }
+  await c.env.DB.batch(reversalStatements);
 
   const today = now.slice(0, 10);
-  await kvDel(c.env.SESSIONS, CK.debts(debt.shopId), CK.dashboard(debt.shopId, today));
+  await kvDel(
+    c.env.SESSIONS,
+    CK.debts(debt.shopId),
+    CK.dashboard(debt.shopId, today),
+    ...(touchesNurseryTotals ? [CK.nurseryTotals(debt.shopId)] : []),
+  );
   const reversal = await db.select().from(debtPayments).where(eq(debtPayments.id, reversalId)).get();
   return c.json(reversal!, 201);
 });
 
-debtsRouter.delete("/debts/:debtId", requireOwner, async (c) => {
+debtsRouter.delete("/debts/:debtId", requireAuth, requireOwner, async (c) => {
   const db = createDb(c.env.DB);
   const session = c.get("session");
   const debtId = c.req.param("debtId");
@@ -1416,11 +1535,17 @@ debtsRouter.delete("/debts/:debtId", requireOwner, async (c) => {
     }, 409);
   }
 
+  const wasNurseryDebt = await isNurseryCreditDebt(c.env.DB, debt.shopId, debt);
+
   // Delete associated notifications first
   await db.delete(notifications).where(eq(notifications.debtId, debtId));
 
   // Delete debt — cascade rule handles debt_payments rows
   await db.delete(debts).where(eq(debts.id, debtId));
+
+  if (wasNurseryDebt) {
+    await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, debt.shopId);
+  }
 
   const today = new Date().toISOString().slice(0, 10);
   // Also bust the sales list cache for the day the linked sale occurred

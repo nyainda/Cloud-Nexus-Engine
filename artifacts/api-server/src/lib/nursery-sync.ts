@@ -361,11 +361,14 @@ export async function resolveEffectiveCreditIdentities(
 }
 
 /**
- * Authoritative collected-pool totals directly from D1:
+ * Authoritative collected-pool totals directly from D1 source tables:
  *   Collected = (Cash + M-Pesa nursery sales) + (already-paid amount on Nursery credit debts)
  *   Remaining = max(0, Collected - SettledGross)
+ *
+ * Uses rewritten indexed queries (no OR EXISTS nested loop scan on nursery_sale_entries
+ * and partial index on debt_payments plant settlements).
  */
-export async function computeCollectedPlantTotals(
+export async function computeCollectedPlantTotalsFromSource(
   d1: D1Database,
   shopId: string,
 ): Promise<CollectedPlantTotals> {
@@ -383,35 +386,47 @@ export async function computeCollectedPlantTotals(
     d1
       .prepare(
         `SELECT COALESCE(SUM(
-           CAST(ROUND(MIN(MAX(0, total_amount), MAX(0, amount_paid)) * 100) AS INTEGER)
+           CAST(ROUND(MIN(MAX(0, d.total_amount), MAX(0, d.amount_paid)) * 100) AS INTEGER)
          ), 0) AS paidCreditDebtCents
-         FROM debts
-         WHERE shop_id = ?
-           AND status != 'cancelled'
-           AND amount_paid > 0
-           AND (
-             notes = 'Nursery register credit sale'
-             OR EXISTS (
-               SELECT 1 FROM nursery_sale_entries e
-               WHERE e.shop_id = debts.shop_id AND e.debt_id = debts.id
-             )
-           )`,
+         FROM (
+           SELECT id
+           FROM debts
+           WHERE shop_id = ?1
+             AND status != 'cancelled'
+             AND amount_paid > 0
+             AND notes = 'Nursery register credit sale'
+           UNION
+           SELECT e.debt_id AS id
+           FROM nursery_sale_entries e
+           WHERE e.shop_id = ?1
+             AND e.debt_id IS NOT NULL
+         ) nc
+         CROSS JOIN debts d ON d.id = nc.id
+         WHERE d.shop_id = ?1
+           AND d.status != 'cancelled'
+           AND d.amount_paid > 0`,
       )
       .bind(shopId)
       .first<{ paidCreditDebtCents: number }>(),
     d1
       .prepare(
-        `SELECT dp.amount, dp.recorded_by AS recordedBy, dp.note
-         FROM debt_payments dp
-         INNER JOIN debts d ON d.id = dp.debt_id
+        `WITH plant_dp AS (
+           SELECT dp.id, dp.debt_id, dp.amount, dp.recorded_by AS recordedBy, dp.note
+           FROM debt_payments dp
+           WHERE dp.payment_type != 'reversal'
+             AND (
+               (dp.amount > 0 AND (
+                 INSTR(LOWER(COALESCE(dp.note, '')), '[plant-settle:') > 0
+                 OR (TRIM(COALESCE(dp.recorded_by, '')) = 'Nursery' AND INSTR(LOWER(COALESCE(dp.note, '')), 'nursery supplier') > 0)
+               ))
+               OR INSTR(LOWER(COALESCE(dp.note, '')), '[plant-settle-adj:') > 0
+             )
+         )
+         SELECT dp.amount, dp.recordedBy, dp.note
+         FROM plant_dp dp
+         CROSS JOIN debts d ON d.id = dp.debt_id
          WHERE d.shop_id = ?
            AND d.status != 'cancelled'
-           AND dp.payment_type != 'reversal'
-           AND (
-             (dp.amount > 0 AND LOWER(COALESCE(dp.note, '')) LIKE '%[plant-settle:%')
-             OR (dp.amount > 0 AND TRIM(COALESCE(dp.recorded_by, '')) = 'Nursery' AND LOWER(COALESCE(dp.note, '')) LIKE '%nursery supplier%')
-             OR LOWER(COALESCE(dp.note, '')) LIKE '%[plant-settle-adj:%'
-           )
            AND NOT EXISTS (
              SELECT 1 FROM debt_payments rev
              WHERE rev.debt_id = dp.debt_id
@@ -459,6 +474,332 @@ export async function computeCollectedPlantTotals(
     hasInitialSweep: Boolean(sweepRow?.found),
     settlementCount,
   };
+}
+
+/**
+ * Single transactional D1 statement that refreshes the per-shop materialized
+ * summary in `nursery_shop_totals` from the committed/in-batch source tables.
+ * Safe to place at the end of any `d1.batch(...)` mutation so the summary row
+ * stays atomically synchronized with `nursery_daily_sales`, `debts`, and `debt_payments`.
+ */
+export function buildSyncNurseryShopTotalsStatement(
+  d1: D1Database,
+  shopId: string,
+  now: string = new Date().toISOString(),
+): D1PreparedStatement {
+  return d1
+    .prepare(
+      `WITH plant_dp AS (
+         SELECT
+           dp.id,
+           dp.debt_id,
+           dp.amount,
+           CASE
+             WHEN INSTR(LOWER(COALESCE(dp.note, '')), '[plant-settle-adj:') > 0 THEN 1 ELSE 0
+           END AS is_adj,
+           CASE
+             WHEN INSTR(LOWER(COALESCE(dp.note, '')), 'feepct=') > 0 THEN
+               MIN(95.0, MAX(0.0, ROUND(CAST(
+                 SUBSTR(
+                   REPLACE(LOWER(COALESCE(dp.note, '')), ']', ';'),
+                   INSTR(LOWER(COALESCE(dp.note, '')), 'feepct=') + 7,
+                   INSTR(SUBSTR(REPLACE(LOWER(COALESCE(dp.note, '')), ']', ';'), INSTR(LOWER(COALESCE(dp.note, '')), 'feepct=') + 7) || ';', ';') - 1
+                 ) AS REAL
+               ), 2)))
+             ELSE 0.0
+           END AS fee_pct
+         FROM debt_payments dp
+         WHERE dp.payment_type != 'reversal'
+           AND ABS(dp.amount) >= 0.005
+           AND (
+             (dp.amount > 0 AND (
+               INSTR(LOWER(COALESCE(dp.note, '')), '[plant-settle:') > 0
+               OR (TRIM(COALESCE(dp.recorded_by, '')) = 'Nursery' AND INSTR(LOWER(COALESCE(dp.note, '')), 'nursery supplier') > 0)
+             ))
+             OR INSTR(LOWER(COALESCE(dp.note, '')), '[plant-settle-adj:') > 0
+           )
+       ),
+       settled_agg AS (
+         SELECT
+           COALESCE(SUM(CAST(ROUND(dp.amount * 100) AS INTEGER)), 0) AS settled_net_cents,
+           COALESCE(SUM(CAST(ROUND(
+             (CASE WHEN (100.0 - dp.fee_pct) / 100.0 > 0 THEN dp.amount / ((100.0 - dp.fee_pct) / 100.0) ELSE dp.amount END) * 100
+           ) AS INTEGER)), 0) AS settled_gross_cents,
+           COALESCE(SUM(CASE WHEN dp.is_adj = 0 THEN 1 ELSE 0 END), 0) AS settlement_count
+         FROM plant_dp dp
+         CROSS JOIN debts d ON d.id = dp.debt_id
+         WHERE d.shop_id = ?1
+           AND d.status != 'cancelled'
+           AND NOT EXISTS (
+             SELECT 1 FROM debt_payments rev
+             WHERE rev.debt_id = dp.debt_id
+               AND rev.payment_type = 'reversal'
+               AND rev.reversal_of_id = dp.id
+           )
+       ),
+       till_agg AS (
+         SELECT
+           COALESCE(SUM(CASE WHEN payment_method IN ('cash', 'mpesa') THEN total_amount_cents ELSE 0 END), 0) AS collected_till_cents,
+           COALESCE(SUM(CASE WHEN payment_method = 'credit' THEN total_amount_cents ELSE 0 END), 0) AS credit_sales_cents
+         FROM nursery_daily_sales
+         WHERE shop_id = ?1
+       ),
+       credit_paid_agg AS (
+         SELECT COALESCE(SUM(
+           CAST(ROUND(MIN(MAX(0, d.total_amount), MAX(0, d.amount_paid)) * 100) AS INTEGER)
+         ), 0) AS paid_credit_debt_cents
+         FROM (
+           SELECT id
+           FROM debts
+           WHERE shop_id = ?1
+             AND status != 'cancelled'
+             AND amount_paid > 0
+             AND notes = 'Nursery register credit sale'
+           UNION
+           SELECT e.debt_id AS id
+           FROM nursery_sale_entries e
+           WHERE e.shop_id = ?1
+             AND e.debt_id IS NOT NULL
+         ) nc
+         CROSS JOIN debts d ON d.id = nc.id
+         WHERE d.shop_id = ?1
+           AND d.status != 'cancelled'
+           AND d.amount_paid > 0
+       ),
+       sweep_agg AS (
+         SELECT EXISTS(
+           SELECT 1 FROM nursery_auto_postings
+           WHERE shop_id = ?1 AND source_key = ?2
+         ) AS has_initial_sweep
+       )
+       INSERT INTO nursery_shop_totals (
+         shop_id, collected_till_cents, credit_sales_cents, paid_credit_debt_cents,
+         settled_net_cents, settled_gross_cents, has_initial_sweep, settlement_count,
+         is_stale, reconciled_at, updated_at
+       )
+       SELECT
+         ?1,
+         till_agg.collected_till_cents,
+         till_agg.credit_sales_cents,
+         credit_paid_agg.paid_credit_debt_cents,
+         settled_agg.settled_net_cents,
+         settled_agg.settled_gross_cents,
+         sweep_agg.has_initial_sweep,
+         settled_agg.settlement_count,
+         0,
+         ?3,
+         ?3
+       FROM till_agg, credit_paid_agg, settled_agg, sweep_agg
+       WHERE 1 = 1
+       ON CONFLICT(shop_id) DO UPDATE SET
+         collected_till_cents = excluded.collected_till_cents,
+         credit_sales_cents = excluded.credit_sales_cents,
+         paid_credit_debt_cents = excluded.paid_credit_debt_cents,
+         settled_net_cents = excluded.settled_net_cents,
+         settled_gross_cents = excluded.settled_gross_cents,
+         has_initial_sweep = excluded.has_initial_sweep,
+         settlement_count = excluded.settlement_count,
+         is_stale = 0,
+         reconciled_at = excluded.reconciled_at,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(shopId, INITIAL_SWEEP_SOURCE_KEY, now);
+}
+
+/** Invalidate the isolate-local cache entry for per-shop collected totals. */
+export async function invalidateNurseryTotalsCache(
+  kv: KVNamespace | undefined,
+  shopId: string,
+): Promise<void> {
+  if (!kv) return;
+  await kvDel(kv, CK.nurseryTotals(shopId));
+}
+
+function hydrateCollectedTotals(row: {
+  collected_till_cents: number;
+  credit_sales_cents: number;
+  paid_credit_debt_cents: number;
+  settled_net_cents: number;
+  settled_gross_cents: number;
+  has_initial_sweep: number;
+  settlement_count: number;
+}): CollectedPlantTotals {
+  const collectedTillCents = Math.round(Number(row.collected_till_cents ?? 0));
+  const creditSalesCents = Math.round(Number(row.credit_sales_cents ?? 0));
+  const paidCreditDebtCents = Math.round(Number(row.paid_credit_debt_cents ?? 0));
+  const settledNetCents = Math.round(Number(row.settled_net_cents ?? 0));
+  const settledGrossCents = Math.round(Number(row.settled_gross_cents ?? 0));
+  const totalCollectedCents = collectedTillCents + paidCreditDebtCents;
+  const remainingCollectedCents = Math.max(0, totalCollectedCents - settledGrossCents);
+  return {
+    collectedTillCents,
+    creditSalesCents,
+    paidCreditDebtCents,
+    totalCollectedCents,
+    settledNetCents,
+    settledGrossCents,
+    remainingCollectedCents,
+    hasInitialSweep: Boolean(row.has_initial_sweep),
+    settlementCount: Math.round(Number(row.settlement_count ?? 0)),
+  };
+}
+
+/**
+ * Recomputes collected plant totals from the source-of-truth tables, writes the
+ * persisted `nursery_shop_totals` summary row, and primes the in-memory cache.
+ */
+export async function refreshNurseryShopTotals(
+  d1: D1Database,
+  kv: KVNamespace | undefined,
+  shopId: string,
+): Promise<CollectedPlantTotals> {
+  const totals = await computeCollectedPlantTotalsFromSource(d1, shopId);
+  const now = new Date().toISOString();
+  await d1
+    .prepare(
+      `INSERT INTO nursery_shop_totals (
+         shop_id, collected_till_cents, credit_sales_cents, paid_credit_debt_cents,
+         settled_net_cents, settled_gross_cents, has_initial_sweep, settlement_count,
+         is_stale, reconciled_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+       ON CONFLICT(shop_id) DO UPDATE SET
+         collected_till_cents = excluded.collected_till_cents,
+         credit_sales_cents = excluded.credit_sales_cents,
+         paid_credit_debt_cents = excluded.paid_credit_debt_cents,
+         settled_net_cents = excluded.settled_net_cents,
+         settled_gross_cents = excluded.settled_gross_cents,
+         has_initial_sweep = excluded.has_initial_sweep,
+         settlement_count = excluded.settlement_count,
+         is_stale = 0,
+         reconciled_at = excluded.reconciled_at,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(
+      shopId,
+      totals.collectedTillCents,
+      totals.creditSalesCents,
+      totals.paidCreditDebtCents,
+      totals.settledNetCents,
+      totals.settledGrossCents,
+      totals.hasInitialSweep ? 1 : 0,
+      totals.settlementCount,
+      now,
+      now,
+    )
+    .run();
+
+  if (kv) {
+    await kvSet(kv, CK.nurseryTotals(shopId), totals, CACHE_TTL.nurseryTotals);
+  }
+  return totals;
+}
+
+/**
+ * Reconciles `nursery_shop_totals` against the authoritative source-of-truth query,
+ * repairing any discrepancy and reporting per-field diffs.
+ */
+export async function reconcileNurseryShopTotals(
+  d1: D1Database,
+  kv: KVNamespace | undefined,
+  shopId: string,
+): Promise<{
+  shopId: string;
+  inSync: boolean;
+  repaired: boolean;
+  stored: CollectedPlantTotals | null;
+  authoritative: CollectedPlantTotals;
+  diffs: Record<string, { stored: number | boolean; authoritative: number | boolean }>;
+}> {
+  const existingRow = await d1
+    .prepare(
+      `SELECT collected_till_cents, credit_sales_cents, paid_credit_debt_cents,
+         settled_net_cents, settled_gross_cents, has_initial_sweep, settlement_count, is_stale
+       FROM nursery_shop_totals
+       WHERE shop_id = ?
+       LIMIT 1`,
+    )
+    .bind(shopId)
+    .first<{
+      collected_till_cents: number;
+      credit_sales_cents: number;
+      paid_credit_debt_cents: number;
+      settled_net_cents: number;
+      settled_gross_cents: number;
+      has_initial_sweep: number;
+      settlement_count: number;
+      is_stale: number;
+    }>();
+
+  const authoritative = await refreshNurseryShopTotals(d1, kv, shopId);
+  const stored = existingRow ? hydrateCollectedTotals(existingRow) : null;
+  const diffs: Record<string, { stored: number | boolean; authoritative: number | boolean }> = {};
+
+  if (!stored || existingRow?.is_stale) {
+    return { shopId, inSync: false, repaired: true, stored, authoritative, diffs };
+  }
+
+  for (const key of Object.keys(authoritative) as Array<keyof CollectedPlantTotals>) {
+    if (stored[key] !== authoritative[key]) {
+      diffs[key] = { stored: stored[key], authoritative: authoritative[key] };
+    }
+  }
+  const inSync = Object.keys(diffs).length === 0;
+  return { shopId, inSync, repaired: !inSync, stored, authoritative, diffs };
+}
+
+/**
+ * Fast read path for collected plant totals:
+ *   1) In-memory cache hit -> 0 D1 reads
+ *   2) `nursery_shop_totals` summary row -> 1 D1 row read
+ *   3) Missing or stale summary -> indexed backfill from source tables & cache write
+ */
+export async function computeCollectedPlantTotals(
+  d1: D1Database,
+  shopId: string,
+  kv?: KVNamespace,
+): Promise<CollectedPlantTotals> {
+  if (kv) {
+    const cached = await kvGet<CollectedPlantTotals>(kv, CK.nurseryTotals(shopId));
+    if (cached) return cached;
+  }
+
+  try {
+    const summaryRow = await d1
+      .prepare(
+        `SELECT collected_till_cents, credit_sales_cents, paid_credit_debt_cents,
+           settled_net_cents, settled_gross_cents, has_initial_sweep, settlement_count, is_stale
+         FROM nursery_shop_totals
+         WHERE shop_id = ?
+         LIMIT 1`,
+      )
+      .bind(shopId)
+      .first<{
+        collected_till_cents: number;
+        credit_sales_cents: number;
+        paid_credit_debt_cents: number;
+        settled_net_cents: number;
+        settled_gross_cents: number;
+        has_initial_sweep: number;
+        settlement_count: number;
+        is_stale: number;
+      }>();
+
+    if (summaryRow && !summaryRow.is_stale) {
+      const totals = hydrateCollectedTotals(summaryRow);
+      if (kv) {
+        await kvSet(kv, CK.nurseryTotals(shopId), totals, CACHE_TTL.nurseryTotals);
+      }
+      return totals;
+    }
+  } catch {
+    // Summary table may not exist yet in unit harnesses without migrations.
+  }
+
+  try {
+    return await refreshNurseryShopTotals(d1, kv, shopId);
+  } catch {
+    return computeCollectedPlantTotalsFromSource(d1, shopId);
+  }
 }
 
 /**
@@ -842,22 +1183,25 @@ export async function runCollectedPlantSweep(params: {
     return { sweptGrossCents: 0, sweptNetCents: 0, appliedToDebtsCents: 0, addedToCreditCents: 0, alreadyDone: true };
   }
 
-  const totals = await computeCollectedPlantTotals(d1, shopId);
+  const totals = await computeCollectedPlantTotals(d1, shopId, kv);
+  const now = new Date().toISOString();
   if (totals.remainingCollectedCents <= 0) {
     if (sourceKey === INITIAL_SWEEP_SOURCE_KEY) {
-      await d1
-        .prepare(
-          `INSERT OR IGNORE INTO nursery_auto_postings
-            (id, shop_id, source_key, source_type, gross_cents, net_cents, commission_pct, debt_payment_id, debt_id, details_json, created_at)
-           VALUES (?, ?, ?, 'initial_sweep', 0, 0, ?, NULL, NULL, '{"note":"Nothing remaining to sweep"}', ?)`,
-        )
-        .bind(crypto.randomUUID(), shopId, sourceKey, config.commissionPct, new Date().toISOString())
-        .run();
+      await d1.batch([
+        d1
+          .prepare(
+            `INSERT OR IGNORE INTO nursery_auto_postings
+              (id, shop_id, source_key, source_type, gross_cents, net_cents, commission_pct, debt_payment_id, debt_id, details_json, created_at)
+             VALUES (?, ?, ?, 'initial_sweep', 0, 0, ?, NULL, NULL, '{"note":"Nothing remaining to sweep"}', ?)`,
+          )
+          .bind(crypto.randomUUID(), shopId, sourceKey, config.commissionPct, now),
+        buildSyncNurseryShopTotalsStatement(d1, shopId, now),
+      ]);
+      await invalidateNurseryTotalsCache(kv, shopId);
     }
     return { sweptGrossCents: 0, sweptNetCents: 0, appliedToDebtsCents: 0, addedToCreditCents: 0, alreadyDone: true };
   }
 
-  const now = new Date().toISOString();
   const built = await buildCreditOwnerStatements({
     d1,
     db,
@@ -876,7 +1220,10 @@ export async function runCollectedPlantSweep(params: {
   }
 
   try {
-    await d1.batch(built.statements);
+    await d1.batch([
+      ...built.statements,
+      buildSyncNurseryShopTotalsStatement(d1, shopId, now),
+    ]);
   } catch (err) {
     if (String(err).toLowerCase().includes("unique")) {
       return { sweptGrossCents: 0, sweptNetCents: 0, appliedToDebtsCents: 0, addedToCreditCents: 0, alreadyDone: true };
@@ -884,7 +1231,12 @@ export async function runCollectedPlantSweep(params: {
     throw err;
   }
 
-  await kvDel(kv, CK.debts(shopId), CK.dashboard(shopId, now.slice(0, 10)));
+  await kvDel(
+    kv,
+    CK.debts(shopId),
+    CK.dashboard(shopId, now.slice(0, 10)),
+    CK.nurseryTotals(shopId),
+  );
   return {
     sweptGrossCents: totals.remainingCollectedCents,
     sweptNetCents: built.netCents,

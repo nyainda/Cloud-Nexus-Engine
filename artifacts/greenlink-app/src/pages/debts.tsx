@@ -4,8 +4,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toTitleCase } from "@/components/customer-autocomplete";
 import { NurseryDebtSettlementDialog } from "@/components/NurseryDebtSettlementDialog";
 import {
+  NURSERY_SETTLEMENT_STATE_QUERY_KEY,
   computeNurseryProjection,
   findMatchingSupplier,
+  invalidateNurserySettlementQueries,
   loadNurserySettlementState,
   normalizeCustomerKey,
   normalizePhoneDigits,
@@ -62,7 +64,7 @@ export default function Debts() {
     queryKey: ["/api/nursery/suppliers", shopId],
     queryFn: () => customFetch<{ rows: NurserySupplierSummary[] }>("/api/nursery/suppliers"),
     enabled: !!shopId,
-    staleTime: 30_000,
+    staleTime: 120_000,
   });
   const nurserySuppliers = suppliersQuery.data?.rows ?? [];
 
@@ -89,14 +91,10 @@ export default function Debts() {
     }
   );
 
+  // Share the canonical per-shop settlement key across pages/dialogs so tab switches
+  // or opening modals reuse cached D1 totals instead of re-fetching on every mount.
   const nurserySettlementQuery = useQuery<NurserySettlementMetrics>({
-    queryKey: [
-      "nursery-settlement-state",
-      shopId,
-      "debts-page",
-      (allDebts as any[] | undefined)?.length ?? 0,
-      ((allDebts as any[]) || []).reduce((s, d) => s + Number(d?.balance || 0), 0),
-    ],
+    queryKey: NURSERY_SETTLEMENT_STATE_QUERY_KEY(shopId),
     queryFn: () =>
       loadNurserySettlementState({
         qc,
@@ -106,7 +104,7 @@ export default function Debts() {
         suppliers: nurserySuppliers,
       }),
     enabled: !!shopId && !isLoading,
-    staleTime: 60_000,
+    staleTime: 120_000,
   });
   const nurseryMetrics = nurserySettlementQuery.data;
   const nurseryProjection = useMemo(() => {
@@ -133,9 +131,7 @@ export default function Debts() {
       .then(async (res) => {
         const net = roundMoney(Number(res?.sweep?.sweptNetCents ?? 0) / 100);
         await Promise.all([
-          qc.invalidateQueries({ queryKey: getListDebtsQueryKey({ shopId }) }),
-          qc.invalidateQueries({ queryKey: getListDebtsQueryKey() }),
-          qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] }),
+          invalidateNurserySettlementQueries(qc, shopId, { includeDebts: true }),
           qc.invalidateQueries({ queryKey: ["/api/crm"] }),
           qc.invalidateQueries({ queryKey: ["/api/crm/profile", shopId] }),
         ]);
@@ -438,7 +434,13 @@ export default function Debts() {
                   </button>
                 </div>
 
-                <AddDebtDialog shopId={shopId} onAdded={() => qc.invalidateQueries({ queryKey: getListDebtsQueryKey() })} />
+                <AddDebtDialog
+                  shopId={shopId}
+                  onAdded={() => {
+                    void qc.invalidateQueries({ queryKey: getListDebtsQueryKey() });
+                    void invalidateNurserySettlementQueries(qc, shopId);
+                  }}
+                />
               </div>
             </div>
 

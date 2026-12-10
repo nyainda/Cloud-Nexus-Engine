@@ -8,7 +8,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { downloadNurseryReceipt, downloadNurseryStatement } from "@/lib/nursery-pdf";
 import { loadPdfStampLogo, tryGetPdfShopLogoAssets } from "@/lib/pdf-stamp";
 import { NurseryDebtSettlementDialog } from "@/components/NurseryDebtSettlementDialog";
-import { fetchNurseryAutoSync } from "@/lib/nursery-settlement";
+import {
+  NURSERY_AUTO_SYNC_QUERY_KEY,
+  fetchNurseryAutoSync,
+  invalidateNurserySettlementQueries,
+} from "@/lib/nursery-settlement";
 import {
   Sprout, CalendarDays, CheckCircle2, PackagePlus, LayoutDashboard,
   Users, ReceiptText, BarChart3, Truck, Zap,
@@ -174,10 +178,11 @@ export default function NurseryRegister() {
     ...nurseryQueryOptions,
   });
   const autoSyncQuery = useQuery({
-    queryKey: ["nursery-auto-sync", shopId],
+    queryKey: NURSERY_AUTO_SYNC_QUERY_KEY(shopId),
     queryFn: fetchNurseryAutoSync,
     enabled: !!shopId,
-    staleTime: 60_000,
+    staleTime: 120_000,
+    refetchOnWindowFocus: false,
   });
 
   const suppliersQuery = useQuery({
@@ -210,8 +215,8 @@ export default function NurseryRegister() {
     queryKey: ["/api/nursery/sale-sources", shopId, sourceVarietyKey],
     queryFn: () => customFetch(`/api/nursery/sale-sources?varietyIds=${encodeURIComponent(sourceVarietyKey)}`) as Promise<{ rows: SaleSource[] }>,
     enabled: !!shopId && activeTab === "record" && sourceVarietyIds.length > 0,
-    staleTime: 5_000,
-    refetchInterval: 20_000,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
@@ -439,12 +444,10 @@ export default function NurseryRegister() {
         qc.invalidateQueries({ queryKey: ["/api/nursery/customer-insights", shopId] }),
         qc.invalidateQueries({ queryKey: ["/api/nursery/entries", shopId] }),
         qc.invalidateQueries({ queryKey: ["/api/nursery/monthly-summary", shopId] }),
-        qc.invalidateQueries({ queryKey: ["/api/nursery/suppliers", shopId] }),
         qc.invalidateQueries({ queryKey: ["/api/nursery/sale-sources", shopId] }),
         qc.invalidateQueries({ queryKey: ["/api/debts"] }),
         qc.invalidateQueries({ queryKey: ["/api/crm"] }),
-        qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] }),
-        qc.invalidateQueries({ queryKey: ["nursery-auto-sync", shopId] }),
+        invalidateNurserySettlementQueries(qc, shopId),
       ]);
     } catch (error: any) {
       if (savedRequestIds.size > 0) {
@@ -643,8 +646,7 @@ export default function NurseryRegister() {
         qc.invalidateQueries({ queryKey: ["/api/nursery/monthly-summary", shopId] }),
         qc.invalidateQueries({ queryKey: ["/api/debts"] }),
         qc.invalidateQueries({ queryKey: ["/api/crm"] }),
-        qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] }),
-        qc.invalidateQueries({ queryKey: ["nursery-auto-sync", shopId] }),
+        invalidateNurserySettlementQueries(qc, shopId),
       ]);
     } catch (error: any) {
       toast.error(error?.message || "Could not update sale. Your changes are still available to retry.");
@@ -668,8 +670,7 @@ export default function NurseryRegister() {
         qc.invalidateQueries({ queryKey: ["/api/nursery/monthly-summary", shopId] }),
         qc.invalidateQueries({ queryKey: ["/api/debts"] }),
         qc.invalidateQueries({ queryKey: ["/api/crm"] }),
-        qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] }),
-        qc.invalidateQueries({ queryKey: ["nursery-auto-sync", shopId] }),
+        invalidateNurserySettlementQueries(qc, shopId),
       ]);
     } catch (error: any) {
       toast.error(error?.message || "Could not delete sale. The entry is still in the register.");

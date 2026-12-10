@@ -39,6 +39,7 @@ import {
   sameCustomer,
   previewAllocations,
 } from "@/lib/debt-utils";
+import { invalidateNurserySettlementQueries } from "@/lib/nursery-settlement";
 
 export function PaymentDialog({ debt }: { debt: any }) {
   const [open, setOpen] = useState(false);
@@ -164,8 +165,7 @@ export function PaymentDialog({ debt }: { debt: any }) {
           allocations.forEach(({ debt: d }) => qc.invalidateQueries({ queryKey: getGetDebtQueryKey(d.id) }));
           qc.invalidateQueries({ queryKey: ["/api/crm"] });
           qc.invalidateQueries({ queryKey: ["/api/crm/profile", shopId] });
-          qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] });
-          qc.invalidateQueries({ queryKey: ["nursery-auto-sync", shopId] });
+          void invalidateNurserySettlementQueries(qc, shopId);
         })
         .catch(() => {
           qc.setQueryData(exactKey, snapshot);
@@ -226,8 +226,7 @@ export function PaymentDialog({ debt }: { debt: any }) {
         qc.invalidateQueries({ queryKey: getGetDebtQueryKey(debt.id) });
         qc.invalidateQueries({ queryKey: ["/api/crm"] });
         qc.invalidateQueries({ queryKey: ["/api/crm/profile", shopId] });
-        qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] });
-        qc.invalidateQueries({ queryKey: ["nursery-auto-sync", shopId] });
+        void invalidateNurserySettlementQueries(qc, shopId);
       })
       .catch(() => {
         qc.setQueryData(exactKey, snapshot);
@@ -472,6 +471,7 @@ export function AddCreditDialog({ customerName, currentCredit }: { customerName:
         qc.invalidateQueries({ queryKey: exactKey });
         qc.invalidateQueries({ queryKey: ["/api/crm"] });
         qc.invalidateQueries({ queryKey: ["/api/crm/profile", shopId] });
+        void invalidateNurserySettlementQueries(qc, shopId);
       })
       .catch(() => {
         qc.setQueryData(exactKey, snapshot);
@@ -579,8 +579,7 @@ export function MarkPaidButton({ debt }: { debt: any }) {
       qc.invalidateQueries({ queryKey: getGetDebtQueryKey(debt.id) });
       qc.invalidateQueries({ queryKey: ["/api/crm"] });
       qc.invalidateQueries({ queryKey: ["/api/crm/profile", shopId] });
-      qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] });
-      qc.invalidateQueries({ queryKey: ["nursery-auto-sync", shopId] });
+      void invalidateNurserySettlementQueries(qc, shopId);
     } catch {
       qc.setQueryData(exactKey, snapshot);
       qc.invalidateQueries({ queryKey: getGetDebtQueryKey(debt.id) });
@@ -623,8 +622,7 @@ export function ReversePaymentButton({ debtId, payment, onDone }: { debtId: stri
       toast.success("Payment reversed — the balance has been restored");
       qc.invalidateQueries({ queryKey: ["/api/crm"] });
       qc.invalidateQueries({ queryKey: ["/api/crm/profile", shopId] });
-      qc.invalidateQueries({ queryKey: ["nursery-settlement-state", shopId] });
-      qc.invalidateQueries({ queryKey: ["nursery-auto-sync", shopId] });
+      void invalidateNurserySettlementQueries(qc, shopId);
       onDone();
     } catch (error: any) {
       toast.error(error?.message || "Could not reverse this payment");

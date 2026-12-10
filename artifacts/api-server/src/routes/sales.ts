@@ -7,7 +7,7 @@ import { sales, saleItems, products, debts, debtPayments, inventoryMovements, no
 import { kvDel, CK } from "../lib/cache";
 import { normalizeCustomerName } from "../lib/normalize";
 import { allocateCredit, getCustomerCreditSources } from "../lib/debt-credit";
-import { resolveEffectiveCreditIdentities } from "../lib/nursery-sync";
+import { isNurseryCreditDebt, refreshNurseryShopTotals, resolveEffectiveCreditIdentities } from "../lib/nursery-sync";
 import { chunk } from "../lib/chunk";
 
 const salesRouter = new Hono<AppEnv>();
@@ -510,6 +510,9 @@ salesRouter.delete("/sales/:saleId", requireAuth, async (c) => {
           notes: `${linkedDebt.notes ? `${linkedDebt.notes} · ` : ""}Sale voided${body.reason ? `: ${body.reason}` : ""}`,
         })
         .where(eq(debts.saleId, saleId));
+      if (await isNurseryCreditDebt(c.env.DB, sale.shopId, linkedDebt)) {
+        await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, sale.shopId);
+      }
     }
   }
 
@@ -896,6 +899,9 @@ salesRouter.post("/sales/:saleId/returns", requireAuth, async (c) => {
         performedBy: body.processedBy ?? null,
         createdAt: now,
       });
+      if (await isNurseryCreditDebt(c.env.DB, body.shopId, debt)) {
+        await refreshNurseryShopTotals(c.env.DB, c.env.SESSIONS, body.shopId);
+      }
     }
   }
 
